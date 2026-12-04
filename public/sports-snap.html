@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="theme-color" content="#090b0e">
+<meta name="theme-color" content="#060b16">
 <meta name="referrer" content="no-referrer">
 <title>Sports Snap — Live Broadcast Hub</title>
 <meta name="description" content="Sports Snap — Sleek dark-mode live sports broadcast hub with an advanced HLS/DASH streaming player and full controls panel.">
@@ -17,17 +17,20 @@
 <style>
 :root {
   color-scheme: dark;
-  --bg: #090b0e;
-  --surface-1: #10141b;
-  --surface-2: #161b24;
-  --surface-3: #1e2531;
-  --border: #222936;
-  --border-strong: #333e52;
-  --text: #f3f5f8;
-  --muted: #8e9aaf;
-  --dim: #64748b;
-  --accent: #10b981;
-  --accent-hover: #059669;
+  --bg: #060b16;
+  --surface-1: #0b1324;
+  --surface-2: #111c33;
+  --surface-3: #172544;
+  --border: #1c2b4a;
+  --border-strong: #2b4270;
+  --text: #f1f6ff;
+  --muted: #8fa6cb;
+  --dim: #60779e;
+  --accent: #2563eb;
+  --accent-hover: #1d4ed8;
+  --accent-bright: #3b82f6;
+  --accent-sky: #60a5fa;
+  --accent-ice: #93c5fd;
   --live: #ef4444;
   --live-text: #f87171;
   --font-display: "Barlow Condensed", system-ui, sans-serif;
@@ -37,7 +40,9 @@
 
 * { box-sizing: border-box; margin: 0; padding: 0; }
 html, body {
-  background: var(--bg);
+  background-color: var(--bg);
+  background-image: radial-gradient(ellipse 90% 460px at 50% -80px, rgba(37, 99, 235, 0.22), rgba(14, 165, 233, 0.06) 45%, transparent 76%);
+  background-repeat: no-repeat;
   color: var(--text);
   font: 15px/1.5 var(--font-sans);
   min-height: 100vh;
@@ -68,17 +73,17 @@ a { color: inherit; text-decoration: none; }
 
 ::-webkit-scrollbar { width: 6px; height: 6px; }
 ::-webkit-scrollbar-track { background: transparent; }
-::-webkit-scrollbar-thumb { background: #283140; border-radius: 3px; }
-::-webkit-scrollbar-thumb:hover { background: #3a465b; }
+::-webkit-scrollbar-thumb { background: #1f3154; border-radius: 3px; }
+::-webkit-scrollbar-thumb:hover { background: #2e487a; }
 
 /* Top Bar Contract: Brand — Nav Links — Primary CTA */
 .topbar {
   position: sticky;
   top: 0;
   z-index: 30;
-  background: rgba(9, 11, 14, 0.94);
-  backdrop-filter: blur(12px);
-  border-bottom: 1px solid #1e2430;
+  background: rgba(6, 11, 22, 0.9);
+  backdrop-filter: blur(14px);
+  border-bottom: 1px solid #1c2b4a;
 }
 .topbar-inner {
   max-width: 1440px;
@@ -108,9 +113,10 @@ a { color: inherit; text-decoration: none; }
   height: 32px;
   border-radius: 8px;
   background: var(--accent);
-  color: var(--bg);
+  color: #ffffff;
   display: grid;
   place-items: center;
+  box-shadow: 0 0 16px rgba(37, 99, 235, 0.45);
 }
 .brand-mark svg { width: 16px; height: 16px; fill: currentColor; }
 .brand-name {
@@ -136,7 +142,7 @@ a { color: inherit; text-decoration: none; }
   flex-shrink: 0;
   transition: color 0.15s;
 }
-.topnav-link:hover { color: #e2e8f0; }
+.topnav-link:hover { color: #e2ecff; }
 .topnav-link.active { color: #fff; }
 .topnav-link.active::after {
   content: "";
@@ -145,14 +151,15 @@ a { color: inherit; text-decoration: none; }
   right: 0;
   bottom: 0;
   height: 2px;
-  background: var(--accent);
+  background: var(--accent-bright);
+  box-shadow: 0 0 12px rgba(59, 130, 246, 0.75);
 }
 
 .primary-cta {
   padding: 8px 16px;
   border-radius: 8px;
-  background: var(--accent);
-  color: var(--bg);
+  background: linear-gradient(90deg, #2563eb, #1d4ed8);
+  color: #ffffff;
   font-size: 13px;
   font-weight: 700;
   display: inline-flex;
@@ -160,21 +167,23 @@ a { color: inherit; text-decoration: none; }
   gap: 8px;
   white-space: nowrap;
   flex-shrink: 0;
-  transition: background 0.15s;
+  box-shadow: 0 4px 18px -2px rgba(37, 99, 235, 0.55);
+  transition: background 0.15s, transform 0.15s;
 }
-.primary-cta:hover { background: var(--accent-hover); }
+.primary-cta:hover { background: linear-gradient(90deg, #3b82f6, #2563eb); }
 .primary-cta.secondary {
   background: var(--surface-2);
   color: #fff;
-  border: 1px solid #2a3342;
+  border: 1px solid #22355a;
+  box-shadow: none;
 }
 .primary-cta.secondary:hover { background: var(--surface-3); }
 
 /* Mobile Nav Strip */
 .mobile-nav {
   display: none;
-  border-bottom: 1px solid #1e2430;
-  background: #0d1117;
+  border-bottom: 1px solid #1c2b4a;
+  background: #091121;
   padding: 8px 16px;
   gap: 8px;
   overflow-x: auto;
@@ -189,7 +198,7 @@ a { color: inherit; text-decoration: none; }
   white-space: nowrap;
   flex-shrink: 0;
 }
-.mobile-nav-btn.active { background: var(--accent); color: var(--bg); }
+.mobile-nav-btn.active { background: var(--accent); color: #ffffff; }
 
 /* Studio Workspace */
 .workspace {
@@ -220,14 +229,14 @@ a { color: inherit; text-decoration: none; }
   height: 42px;
   padding: 0 34px 0 38px;
   border-radius: 8px;
-  background: #12161e;
+  background: var(--surface-1);
   border: 1px solid var(--border);
   font-size: 14px;
   color: #fff;
   outline: none;
   transition: border-color 0.15s;
 }
-.search-input:focus { border-color: var(--accent); }
+.search-input:focus { border-color: var(--accent-bright); }
 .search-clear {
   position: absolute;
   right: 8px;
@@ -266,11 +275,11 @@ a { color: inherit; text-decoration: none; }
   transition: background 0.15s, color 0.15s;
   white-space: nowrap;
 }
-.cat-btn:hover { background: #131822; color: #fff; }
+.cat-btn:hover { background: #0e182e; color: #fff; }
 .cat-btn.active {
-  background: #1a212d;
+  background: #132242;
   color: #fff;
-  border-color: #2e384b;
+  border-color: #2b467a;
 }
 .cat-counts {
   display: inline-flex;
@@ -285,7 +294,7 @@ a { color: inherit; text-decoration: none; }
 
 .rail-section {
   padding-top: 16px;
-  border-top: 1px solid #1e2430;
+  border-top: 1px solid #182644;
 }
 .sort-head {
   display: flex;
@@ -295,7 +304,7 @@ a { color: inherit; text-decoration: none; }
 }
 .view-toggle {
   display: inline-flex;
-  background: #12161e;
+  background: var(--surface-1);
   border: 1px solid var(--border);
   border-radius: 8px;
   padding: 2px;
@@ -307,28 +316,29 @@ a { color: inherit; text-decoration: none; }
   display: grid;
   place-items: center;
 }
-.view-btn.active { background: #202735; color: #fff; }
+.view-btn.active { background: var(--surface-3); color: #fff; }
 
 .select-box {
   width: 100%;
   height: 40px;
   padding: 0 12px;
   border-radius: 8px;
-  background: #12161e;
+  background: var(--surface-1);
   border: 1px solid var(--border);
   font-size: 14px;
   color: #fff;
   outline: none;
   cursor: pointer;
 }
-.select-box:focus { border-color: var(--accent); }
+.select-box:focus { border-color: var(--accent-bright); }
+.select-box option { background: var(--surface-1); color: #fff; }
 
 .summary-list { font-size: 12px; }
 .summary-row {
   display: flex;
   justify-content: space-between;
   padding: 8px 0;
-  border-bottom: 1px solid #1a202c;
+  border-bottom: 1px solid #15213b;
 }
 .summary-row:last-child { border-bottom: none; }
 .summary-row span { color: var(--muted); }
@@ -338,7 +348,7 @@ a { color: inherit; text-decoration: none; }
   font-weight: 600;
 }
 .summary-row strong.live-num { color: var(--live-text); }
-.summary-row strong.accent-num { color: var(--accent); }
+.summary-row strong.accent-num { color: var(--accent-sky); }
 .updated-time { font-size: 11px; color: var(--dim); margin-top: 8px; }
 
 /* Main Viewport */
@@ -377,17 +387,18 @@ a { color: inherit; text-decoration: none; }
   border-radius: 8px;
   font-size: 14px;
   font-weight: 600;
-  color: #94a0b4;
+  color: var(--muted);
   white-space: nowrap;
-  transition: background 0.15s, color 0.15s;
+  transition: background 0.15s, color 0.15s, box-shadow 0.15s;
 }
 .sport-tab:hover {
   color: #fff;
-  background: #161c27;
+  background: var(--surface-2);
 }
 .sport-tab.active {
-  background: var(--accent);
-  color: var(--bg);
+  background: linear-gradient(180deg, #3b82f6, #2563eb);
+  color: #ffffff;
+  box-shadow: 0 6px 20px -4px rgba(37, 99, 235, 0.6);
 }
 .sport-tab-label {
   font-family: var(--font-display);
@@ -405,7 +416,7 @@ a { color: inherit; text-decoration: none; }
   color: var(--dim);
 }
 .sport-tab.active .sport-tab-meta {
-  color: rgba(9, 11, 14, 0.85);
+  color: rgba(255, 255, 255, 0.9);
 }
 .sport-tab-live {
   display: inline-flex;
@@ -415,10 +426,10 @@ a { color: inherit; text-decoration: none; }
   color: var(--live-text);
 }
 .sport-tab.active .sport-tab-live {
-  color: var(--bg);
+  color: #ffffff;
 }
 .sport-tab.active .live-dot {
-  background: var(--bg);
+  background: #ffffff;
 }
 
 /* Section Header */
@@ -429,7 +440,7 @@ a { color: inherit; text-decoration: none; }
   justify-content: space-between;
   gap: 12px;
   padding-bottom: 12px;
-  border-bottom: 1px solid #1e2430;
+  border-bottom: 1px solid #182644;
 }
 .section-head h2 {
   font-family: var(--font-display);
@@ -449,7 +460,7 @@ a { color: inherit; text-decoration: none; }
 .link-accent {
   font-family: var(--font-sans);
   font-weight: 600;
-  color: var(--accent);
+  color: var(--accent-sky);
 }
 .link-accent:hover { text-decoration: underline; }
 
@@ -471,7 +482,7 @@ a { color: inherit; text-decoration: none; }
   content: "";
   flex: 1;
   height: 1px;
-  background: #1e2430;
+  background: #182644;
 }
 
 /* Match Cards Grid */
@@ -494,8 +505,9 @@ a { color: inherit; text-decoration: none; }
 .card.playable { cursor: pointer; }
 .card.playable:hover {
   transform: translateY(-2px);
-  border-color: #364257;
-  background: #151a24;
+  border-color: rgba(59, 130, 246, 0.65);
+  background: #0f1a30;
+  box-shadow: 0 14px 30px -14px rgba(37, 99, 235, 0.45);
 }
 .card.muted-card { opacity: 0.78; }
 
@@ -518,6 +530,17 @@ a { color: inherit; text-decoration: none; }
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+.watch-inline {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  color: var(--accent-sky);
+  flex-shrink: 0;
+}
+.watch-inline svg { width: 12px; height: 12px; flex-shrink: 0; }
 .card-time {
   font-family: var(--font-mono);
   font-size: 11px;
@@ -541,7 +564,7 @@ a { color: inherit; text-decoration: none; }
 .team-name {
   font-size: 13px;
   font-weight: 600;
-  color: #e2e8f0;
+  color: #e2ecff;
   text-align: center;
   width: 100%;
   overflow: hidden;
@@ -564,25 +587,25 @@ a { color: inherit; text-decoration: none; }
 .logo-img.sm, .logo-fallback.sm { width: 32px; height: 32px; font-size: 11px; }
 .logo-img {
   object-fit: contain;
-  background: #131820;
-  border: 1px solid #242b38;
+  background: #0c162b;
+  border: 1px solid #1f3154;
   padding: 4px;
 }
 .logo-fallback {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  background: #1b222e;
-  border: 1px solid #2c3648;
+  background: var(--surface-2);
+  border: 1px solid #263a63;
   font-family: var(--font-display);
   font-weight: 700;
   font-size: 15px;
-  color: #d4dde9;
+  color: #dbeafe;
 }
 
 .card-foot {
   padding-top: 12px;
-  border-top: 1px solid #1b212c;
+  border-top: 1px solid #162340;
   display: flex;
   align-items: flex-end;
   justify-content: space-between;
@@ -611,7 +634,7 @@ a { color: inherit; text-decoration: none; }
   gap: 6px;
   font-size: 12px;
   font-weight: 600;
-  color: var(--accent);
+  color: var(--accent-sky);
   white-space: nowrap;
   flex-shrink: 0;
 }
@@ -629,9 +652,9 @@ a { color: inherit; text-decoration: none; }
   height: 28px;
   padding: 0 8px;
   border-radius: 6px;
-  background: #171d28;
-  border: 1px solid #263042;
-  color: #cbd5e1;
+  background: var(--surface-2);
+  border: 1px solid #22355a;
+  color: #dbeafe;
   font-size: 11px;
   font-weight: 600;
   white-space: nowrap;
@@ -639,11 +662,256 @@ a { color: inherit; text-decoration: none; }
   transition: background 0.15s, border-color 0.15s, color 0.15s;
 }
 .share-btn:hover {
-  background: #202837;
-  border-color: #3a465b;
+  background: var(--surface-3);
+  border-color: rgba(59, 130, 246, 0.6);
   color: #fff;
 }
 .share-btn svg { width: 12px; height: 12px; flex-shrink: 0; }
+.multi-toggle-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  height: 28px;
+  padding: 0 8px;
+  border-radius: 6px;
+  background: var(--surface-2);
+  border: 1px solid #22355a;
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 600;
+  white-space: nowrap;
+  flex-shrink: 0;
+  transition: background 0.15s, border-color 0.15s, color 0.15s;
+}
+.multi-toggle-btn:hover { border-color: rgba(59, 130, 246, 0.6); color: #fff; }
+.multi-toggle-btn.active {
+  background: rgba(37, 99, 235, 0.22);
+  border-color: rgba(59, 130, 246, 0.7);
+  color: var(--accent-ice);
+}
+.multiview-launch-btn {
+  height: 32px;
+  padding: 0 12px;
+  border-radius: 8px;
+  border: 1px solid #22355a;
+  background: #0f1a30;
+  color: #dbeafe;
+  font-size: 12px;
+  font-weight: 600;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  white-space: nowrap;
+  flex-shrink: 0;
+  transition: border-color 0.15s, background 0.15s, color 0.15s;
+}
+.multiview-launch-btn:hover:not(:disabled) {
+  border-color: rgba(59, 130, 246, 0.7);
+  background: #14223e;
+  color: #fff;
+}
+.multiview-launch-btn:disabled { opacity: 0.45; cursor: default; }
+
+/* Multi-View Theater */
+.mv-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 95;
+  display: none;
+  padding: 12px;
+  background: rgba(4, 8, 18, 0.95);
+  backdrop-filter: blur(10px);
+}
+.mv-overlay.open { display: flex; }
+.mv-shell {
+  width: 100%;
+  max-width: 1540px;
+  margin: 0 auto;
+  background: var(--surface-1);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+  box-shadow: 0 24px 70px rgba(0, 0, 0, 0.7);
+}
+.mv-head {
+  padding: 10px 16px;
+  background: #0f1a30;
+  border-bottom: 1px solid var(--border);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  flex-shrink: 0;
+}
+.mv-head-left { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.mv-title { font-family: var(--font-display); font-size: 16px; font-weight: 700; color: #fff; }
+.mv-sub { font-family: var(--font-mono); font-size: 11px; color: var(--muted); }
+.mv-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.mv-presets {
+  display: inline-flex;
+  gap: 4px;
+  padding: 4px;
+  border-radius: 8px;
+  background: #070d1a;
+  border: 1px solid var(--border);
+}
+.mv-preset-btn {
+  padding: 4px 10px;
+  border-radius: 6px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--muted);
+  white-space: nowrap;
+}
+.mv-preset-btn.active { background: var(--surface-3); color: #fff; }
+.mv-grid {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 12px;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-auto-rows: minmax(240px, 1fr);
+  gap: 12px;
+}
+.mv-grid.cols-1 { grid-template-columns: 1fr; }
+@media (max-width: 860px) { .mv-grid { grid-template-columns: 1fr; } }
+.mv-tile {
+  display: flex;
+  flex-direction: column;
+  background: #091020;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  overflow: hidden;
+  min-height: 0;
+}
+.mv-tile.audio-active {
+  border-color: rgba(59, 130, 246, 0.9);
+  box-shadow: 0 0 0 1px rgba(59, 130, 246, 0.3);
+}
+.mv-tile-bar {
+  padding: 7px 10px;
+  background: #0f1a30;
+  border-bottom: 1px solid var(--border);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-shrink: 0;
+}
+.mv-tile-left { display: flex; align-items: center; gap: 6px; min-width: 0; flex: 1; }
+.mv-tile-num { font-family: var(--font-mono); font-size: 11px; font-weight: 600; color: var(--muted); flex-shrink: 0; }
+.mv-select {
+  min-width: 0;
+  height: 28px;
+  padding: 0 8px;
+  border-radius: 6px;
+  background: #070d1a;
+  border: 1px solid #22355a;
+  color: #fff;
+  font-size: 11px;
+  outline: none;
+  cursor: pointer;
+}
+.mv-select:focus { border-color: var(--accent-bright); }
+.mv-select option { background: var(--surface-1); color: #fff; }
+.mv-select.match-sel { flex: 1; max-width: 220px; font-weight: 500; }
+.mv-select.srv-sel { max-width: 120px; font-family: var(--font-mono); color: #dbeafe; }
+.mv-tile-btns { display: flex; align-items: center; gap: 4px; flex-shrink: 0; }
+.mv-btn {
+  height: 28px;
+  padding: 0 8px;
+  border-radius: 6px;
+  background: #14223e;
+  color: #dbeafe;
+  font-size: 11px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.mv-btn:hover { background: #1b2e54; color: #fff; }
+.mv-btn.audio-on { background: var(--accent); color: #ffffff; }
+.mv-btn.close-tile:hover { background: rgba(239, 68, 68, 0.25); color: #f87171; }
+.mv-stage {
+  position: relative;
+  flex: 1;
+  background: #000;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 185px;
+  overflow: hidden;
+  user-select: none;
+}
+.mv-stage video { width: 100%; height: 100%; object-fit: contain; cursor: pointer; }
+.mv-watermark {
+  position: absolute;
+  top: 8px;
+  left: 8px;
+  pointer-events: none;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  opacity: 0.82;
+}
+.mv-watermark img { height: 18px; width: auto; object-fit: contain; }
+.mv-proto {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  color: rgba(255, 255, 255, 0.8);
+  background: rgba(0, 0, 0, 0.55);
+  padding: 2px 6px;
+  border-radius: 4px;
+}
+.mv-loader {
+  position: absolute;
+  inset: 0;
+  display: none;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  background: rgba(0, 0, 0, 0.48);
+  pointer-events: none;
+  text-align: center;
+  padding: 12px;
+  font-size: 11px;
+  color: rgba(255, 255, 255, 0.85);
+}
+.mv-loader.show { display: flex; }
+.mv-err {
+  position: absolute;
+  inset: 0;
+  display: none;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  background: rgba(0, 0, 0, 0.86);
+  text-align: center;
+  padding: 16px;
+  font-size: 12px;
+  color: #cbd5e1;
+}
+.mv-err.show { display: flex; }
+.mv-footer {
+  padding: 6px 16px;
+  background: #070d1a;
+  border-top: 1px solid var(--border);
+  text-align: center;
+  font-family: var(--font-display);
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: 0.2em;
+  text-transform: uppercase;
+  color: rgba(255, 255, 255, 0.9);
+  flex-shrink: 0;
+}
 .feed-muted {
   font-family: var(--font-mono);
   font-size: 11px;
@@ -665,12 +933,12 @@ a { color: inherit; text-decoration: none; }
   justify-content: space-between;
   gap: 16px;
   padding: 12px 16px;
-  border-bottom: 1px solid #1c222d;
+  border-bottom: 1px solid #15213b;
   transition: background 0.15s;
 }
 .list-row:last-child { border-bottom: none; }
 .list-row.playable { cursor: pointer; }
-.list-row.playable:hover { background: #161c27; }
+.list-row.playable:hover { background: var(--surface-2); }
 .list-row.muted-card { opacity: 0.75; }
 .list-left { display: flex; align-items: center; gap: 14px; min-width: 0; }
 .list-info { min-width: 0; }
@@ -680,9 +948,9 @@ a { color: inherit; text-decoration: none; }
 .list-watch-btn {
   padding: 6px 12px;
   border-radius: 6px;
-  background: rgba(16, 185, 129, 0.14);
-  border: 1px solid rgba(16, 185, 129, 0.4);
-  color: #34d399;
+  background: rgba(37, 99, 235, 0.2);
+  border: 1px solid rgba(59, 130, 246, 0.5);
+  color: var(--accent-ice);
   font-size: 12px;
   font-weight: 600;
   display: inline-flex;
@@ -692,9 +960,9 @@ a { color: inherit; text-decoration: none; }
 
 /* State Panels */
 .state-box {
-  border: 1px dashed #273040;
+  border: 1px dashed #22355a;
   border-radius: 12px;
-  background: #0e1218;
+  background: #0a1222;
   padding: 48px 24px;
   text-align: center;
 }
@@ -709,7 +977,7 @@ a { color: inherit; text-decoration: none; }
 
 /* Footer */
 .footer {
-  border-top: 1px solid #1c222d;
+  border-top: 1px solid #182644;
   margin-top: auto;
 }
 .footer-inner {
@@ -741,8 +1009,8 @@ a { color: inherit; text-decoration: none; }
   z-index: 90;
   padding: 10px 18px;
   border-radius: 8px;
-  background: #181e28;
-  border: 1px solid #2d3646;
+  background: var(--surface-2);
+  border: 1px solid #263c68;
   color: #fff;
   font-size: 13px;
   font-weight: 500;
@@ -755,7 +1023,7 @@ a { color: inherit; text-decoration: none; }
   position: fixed;
   inset: 0;
   z-index: 70;
-  background: rgba(0, 0, 0, 0.86);
+  background: rgba(4, 8, 18, 0.88);
   backdrop-filter: blur(10px);
   display: none;
   align-items: center;
@@ -769,7 +1037,7 @@ a { color: inherit; text-decoration: none; }
   max-width: 1240px;
   max-height: 94vh;
   background: var(--surface-1);
-  border: 1px solid #242b38;
+  border: 1px solid var(--border);
   border-radius: 12px;
   overflow: hidden;
   display: flex;
@@ -784,8 +1052,8 @@ a { color: inherit; text-decoration: none; }
   justify-content: space-between;
   gap: 16px;
   padding: 12px 16px;
-  background: #141922;
-  border-bottom: 1px solid #232a36;
+  background: #0f1a30;
+  border-bottom: 1px solid var(--border);
 }
 .player-top-left {
   display: flex;
@@ -810,7 +1078,7 @@ a { color: inherit; text-decoration: none; }
   height: 28px;
   border-radius: 6px;
   background: var(--accent);
-  color: var(--bg);
+  color: #ffffff;
   display: grid;
   place-items: center;
 }
@@ -822,7 +1090,7 @@ a { color: inherit; text-decoration: none; }
   color: #fff;
   white-space: nowrap;
 }
-.player-slash { color: #3a4558; }
+.player-slash { color: #2c4474; }
 .player-meta { min-width: 0; }
 .player-match-title {
   font-size: 14px;
@@ -845,9 +1113,9 @@ a { color: inherit; text-decoration: none; }
   height: 36px;
   padding: 0 10px;
   border-radius: 8px;
-  border: 1px solid #252d3b;
-  background: #181e28;
-  color: #cbd5e1;
+  border: 1px solid #22355a;
+  background: #14223e;
+  color: #dbeafe;
   font-size: 12px;
   font-weight: 600;
   display: inline-flex;
@@ -855,8 +1123,8 @@ a { color: inherit; text-decoration: none; }
   gap: 6px;
   transition: color 0.15s, border-color 0.15s, background 0.15s;
 }
-.icon-btn:hover { color: #fff; border-color: #3a465b; }
-.icon-btn.active { border-color: var(--accent); color: #34d399; background: rgba(16, 185, 129, 0.14); }
+.icon-btn:hover { color: #fff; border-color: rgba(59, 130, 246, 0.6); }
+.icon-btn.active { border-color: var(--accent-bright); color: var(--accent-ice); background: rgba(37, 99, 235, 0.2); }
 .icon-btn.close:hover { background: rgba(239, 68, 68, 0.18); border-color: rgba(239, 68, 68, 0.5); }
 
 .player-main {
@@ -929,8 +1197,8 @@ a { color: inherit; text-decoration: none; }
 .stage-bottom-brand.low { bottom: 14px; }
 .player-bottom-brand {
   padding: 6px 16px;
-  background: #0b0e13;
-  border-top: 1px solid #1e2532;
+  background: #070d1a;
+  border-top: 1px solid var(--border);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -948,7 +1216,7 @@ a { color: inherit; text-decoration: none; }
   position: fixed;
   inset: 0;
   z-index: 120;
-  background: rgba(9, 11, 14, 0.98);
+  background: rgba(6, 11, 22, 0.98);
   backdrop-filter: blur(12px);
   display: none;
   align-items: center;
@@ -959,8 +1227,8 @@ a { color: inherit; text-decoration: none; }
 .privacy-overlay.show { display: flex; }
 .privacy-card {
   max-width: 440px;
-  border: 1px solid #2a3342;
-  background: #10141b;
+  border: 1px solid #22355a;
+  background: var(--surface-1);
   border-radius: 12px;
   padding: 28px 24px;
   box-shadow: 0 24px 64px rgba(0,0,0,0.75);
@@ -994,13 +1262,13 @@ a { color: inherit; text-decoration: none; }
   padding: 24px;
 }
 .stage-loader.show { display: flex; background: rgba(0,0,0,0.45); pointer-events: none; }
-.stage-error.show { display: flex; background: rgba(9, 11, 14, 0.92); }
+.stage-error.show { display: flex; background: rgba(6, 11, 22, 0.92); }
 .spinner {
   width: 38px;
   height: 38px;
   border-radius: 50%;
   border: 2px solid rgba(255,255,255,0.2);
-  border-top-color: var(--accent);
+  border-top-color: var(--accent-bright);
   animation: spin 0.8s linear infinite;
 }
 @keyframes spin { to { transform: rotate(360deg); } }
@@ -1008,12 +1276,12 @@ a { color: inherit; text-decoration: none; }
 .stage-loader-hint { margin-top: 6px; font-size: 11px; color: rgba(255,255,255,0.68); max-width: 320px; }
 .server-hint {
   border-radius: 8px;
-  border: 1px solid rgba(245, 158, 11, 0.25);
-  background: rgba(245, 158, 11, 0.08);
+  border: 1px solid var(--border);
+  background: #081020;
   padding: 8px 10px;
   font-size: 11px;
   line-height: 1.45;
-  color: rgba(254, 243, 199, 0.9);
+  color: #9cb3d6;
 }
 .stage-error h4 { font-size: 16px; font-weight: 600; margin-bottom: 6px; }
 .stage-error p { font-size: 13px; color: var(--muted); max-width: 380px; margin-bottom: 16px; }
@@ -1060,7 +1328,7 @@ a { color: inherit; text-decoration: none; }
   top: 0;
   bottom: 0;
   left: 0;
-  background: var(--accent);
+  background: var(--accent-bright);
 }
 .seek-input {
   position: absolute;
@@ -1106,14 +1374,14 @@ a { color: inherit; text-decoration: none; }
   outline: none;
   cursor: pointer;
 }
-.ctrl-select option { background: #10141b; color: #fff; }
+.ctrl-select option { background: var(--surface-1); color: #fff; }
 .vol-slider {
   -webkit-appearance: none;
   appearance: none;
   width: 72px;
   height: 4px;
   border-radius: 999px;
-  background: rgba(255,255,255,0.24);
+  background: rgba(147, 197, 253, 0.28);
   cursor: pointer;
 }
 .vol-slider::-webkit-slider-thumb {
@@ -1121,7 +1389,7 @@ a { color: inherit; text-decoration: none; }
   width: 12px;
   height: 12px;
   border-radius: 50%;
-  background: var(--accent);
+  background: var(--accent-bright);
 }
 .live-jump-btn {
   height: 28px;
@@ -1152,35 +1420,36 @@ a { color: inherit; text-decoration: none; }
 
 /* Side Controls Panel */
 .side-panel {
-  background: #121720;
-  border-left: 1px solid #232a36;
+  background: #0a1222;
+  border-left: 1px solid var(--border);
   display: flex;
   flex-direction: column;
   min-height: 0;
 }
 .panel-tabs {
   padding: 10px;
-  border-bottom: 1px solid #232a36;
-  background: #141922;
+  border-bottom: 1px solid var(--border);
+  background: #0f1a30;
 }
 .panel-tabs-inner {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: repeat(3, 1fr);
   gap: 4px;
   padding: 4px;
   border-radius: 8px;
-  background: #0b0e13;
-  border: 1px solid #1f2633;
+  background: #070d1a;
+  border: 1px solid var(--border);
 }
 .panel-tab {
-  padding: 7px 10px;
+  padding: 7px 6px;
   border-radius: 6px;
   font-size: 12px;
   font-weight: 600;
   color: var(--muted);
+  white-space: nowrap;
   transition: background 0.15s, color 0.15s;
 }
-.panel-tab.active { background: #1f2633; color: #fff; }
+.panel-tab.active { background: var(--surface-3); color: #fff; }
 
 .panel-body {
   flex: 1;
@@ -1189,9 +1458,223 @@ a { color: inherit; text-decoration: none; }
   display: flex;
   flex-direction: column;
   gap: 16px;
+  min-height: 0;
+}
+.panel-body.chat-mode {
+  padding: 10px;
+  overflow: hidden;
 }
 .panel-pane { display: none; flex-direction: column; gap: 14px; }
 .panel-pane.active { display: flex; }
+.panel-pane.chat-pane.active { flex: 1; min-height: 0; }
+
+/* Live Chat */
+.live-chat-section {
+  margin-top: 12px;
+  padding-top: 28px;
+  border-top: 1px solid #182644;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.live-chat-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.live-chat-top h2 {
+  font-family: var(--font-display);
+  font-size: 22px;
+  font-weight: 700;
+  color: #fff;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+.live-chat-top p {
+  font-size: 13px;
+  color: var(--muted);
+  margin-top: 2px;
+}
+.chat-widget {
+  display: flex;
+  flex-direction: column;
+  background: #0a1222;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  overflow: hidden;
+  height: 430px;
+}
+.chat-widget.compact {
+  height: 100%;
+  min-height: 230px;
+  flex: 1;
+}
+.chat-head {
+  padding: 10px 12px;
+  background: #0f1a30;
+  border-bottom: 1px solid var(--border);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+  flex-shrink: 0;
+}
+.chat-head-left {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  flex: 1;
+}
+.chat-room-select {
+  min-width: 0;
+  max-width: 100%;
+  background: #070d1a;
+  border: 1px solid #22355a;
+  border-radius: 8px;
+  padding: 5px 10px;
+  font-size: 12px;
+  font-weight: 500;
+  color: #fff;
+  outline: none;
+  cursor: pointer;
+}
+.chat-room-select:focus { border-color: var(--accent-bright); }
+.chat-room-select option { background: var(--surface-1); color: #fff; }
+.chat-room-title {
+  font-size: 12px;
+  font-weight: 600;
+  color: #fff;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.chat-live-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-family: var(--font-mono);
+  font-size: 10px;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--accent-sky);
+  flex-shrink: 0;
+}
+.chat-live-pill .live-dot { background: var(--accent-bright); }
+.chat-name-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 8px;
+  border-radius: 6px;
+  background: #14223e;
+  border: 1px solid #243963;
+  font-size: 11px;
+  color: #dbeafe;
+  max-width: 120px;
+}
+.chat-name-btn:hover { background: #1b2e54; }
+.chat-name-btn span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.chat-name-input {
+  width: 96px;
+  background: #070d1a;
+  border: 1px solid var(--accent-bright);
+  border-radius: 6px;
+  padding: 3px 7px;
+  font-size: 12px;
+  color: #fff;
+  outline: none;
+}
+.chat-feed {
+  flex: 1;
+  overflow-y: auto;
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-height: 0;
+}
+.chat-empty {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  color: #7d95bc;
+  padding: 20px;
+  font-size: 12px;
+}
+.chat-empty strong { color: #dbeafe; font-size: 13px; margin-bottom: 4px; }
+.chat-msg {
+  background: #0f1a30;
+  border: 1px solid #1b2b4a;
+  border-radius: 8px;
+  padding: 8px 10px;
+  word-break: break-word;
+}
+.chat-msg-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 2px;
+}
+.chat-msg-author { font-size: 11px; font-weight: 600; }
+.chat-msg-time { font-family: var(--font-mono); font-size: 10px; color: var(--dim); }
+.chat-msg-text { font-size: 12px; line-height: 1.45; color: #e2ecff; white-space: pre-wrap; }
+.chat-footer {
+  padding: 10px;
+  background: #0d1629;
+  border-top: 1px solid var(--border);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  flex-shrink: 0;
+}
+.chat-reacts { display: flex; align-items: center; gap: 6px; overflow-x: auto; }
+.chat-react-btn {
+  padding: 3px 8px;
+  border-radius: 6px;
+  background: #14223e;
+  border: 1px solid #233760;
+  font-size: 12px;
+  flex-shrink: 0;
+}
+.chat-react-btn:hover { background: #1b2e54; }
+.chat-form { display: flex; align-items: center; gap: 8px; }
+.chat-input {
+  flex: 1;
+  min-width: 0;
+  height: 36px;
+  padding: 0 11px;
+  border-radius: 8px;
+  background: #070d1a;
+  border: 1px solid #22355a;
+  font-size: 12px;
+  color: #fff;
+  outline: none;
+}
+.chat-input:focus { border-color: var(--accent-bright); }
+.chat-send-btn {
+  height: 36px;
+  padding: 0 13px;
+  border-radius: 8px;
+  background: var(--accent);
+  color: #ffffff;
+  font-size: 12px;
+  font-weight: 700;
+  flex-shrink: 0;
+}
+.chat-send-btn:hover { background: var(--accent-hover); }
 
 .source-item {
   width: 100%;
@@ -1199,23 +1682,23 @@ a { color: inherit; text-decoration: none; }
   padding: 10px 12px;
   border-radius: 8px;
   border: 1px solid var(--border);
-  background: #171d28;
+  background: #101a30;
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 8px;
   transition: border-color 0.15s, background 0.15s;
 }
-.source-item:hover { border-color: #364154; }
+.source-item:hover { border-color: #2c4474; }
 .source-item.active {
-  background: rgba(16, 185, 129, 0.12);
-  border-color: rgba(16, 185, 129, 0.6);
+  background: rgba(37, 99, 235, 0.16);
+  border-color: rgba(59, 130, 246, 0.65);
 }
 .source-name { font-size: 13px; font-weight: 600; color: #fff; }
 .source-proto { font-family: var(--font-mono); font-size: 11px; color: var(--muted); margin-top: 2px; }
-.source-active-tag { font-family: var(--font-mono); font-size: 11px; font-weight: 600; color: #34d399; }
+.source-active-tag { font-family: var(--font-mono); font-size: 11px; font-weight: 600; color: var(--accent-sky); }
 
-.ctrl-section { padding-top: 12px; border-top: 1px solid #202733; display: flex; flex-direction: column; gap: 10px; }
+.ctrl-section { padding-top: 12px; border-top: 1px solid var(--border); display: flex; flex-direction: column; gap: 10px; }
 .ctrl-section:first-child { padding-top: 0; border-top: none; }
 .ctrl-title {
   display: flex;
@@ -1223,22 +1706,22 @@ a { color: inherit; text-decoration: none; }
   justify-content: space-between;
   font-size: 12px;
   font-weight: 600;
-  color: #cbd5e1;
+  color: #dbeafe;
 }
 .fit-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
 .fit-btn {
   padding: 6px 0;
   border-radius: 6px;
   border: 1px solid var(--border);
-  background: #171d28;
+  background: #101a30;
   font-family: var(--font-mono);
   font-size: 11px;
   color: var(--muted);
 }
 .fit-btn.active {
-  background: rgba(16, 185, 129, 0.15);
-  border-color: rgba(16, 185, 129, 0.6);
-  color: #34d399;
+  background: rgba(37, 99, 235, 0.2);
+  border-color: rgba(59, 130, 246, 0.65);
+  color: var(--accent-ice);
 }
 
 .slider-label { display: flex; flex-direction: column; gap: 4px; font-size: 11px; color: var(--muted); }
@@ -1250,7 +1733,7 @@ a { color: inherit; text-decoration: none; }
   width: 100%;
   height: 4px;
   border-radius: 999px;
-  background: rgba(255,255,255,0.18);
+  background: rgba(147, 197, 253, 0.22);
   cursor: pointer;
 }
 .panel-range::-webkit-slider-thumb {
@@ -1258,7 +1741,7 @@ a { color: inherit; text-decoration: none; }
   width: 12px;
   height: 12px;
   border-radius: 50%;
-  background: var(--accent);
+  background: var(--accent-bright);
 }
 
 .toggle-row {
@@ -1269,7 +1752,7 @@ a { color: inherit; text-decoration: none; }
   color: var(--muted);
   cursor: pointer;
 }
-.toggle-row input { accent-color: var(--accent); width: 15px; height: 15px; }
+.toggle-row input { accent-color: var(--accent-bright); width: 15px; height: 15px; }
 
 .telemetry-grid {
   display: grid;
@@ -1302,7 +1785,7 @@ a { color: inherit; text-decoration: none; }
   .workspace { grid-template-columns: 1fr; gap: 20px; }
   .cat-list { flex-direction: row; overflow-x: auto; padding-bottom: 6px; }
   .player-main { grid-template-columns: 1fr; }
-  .side-panel { border-left: none; border-top: 1px solid #232a36; max-height: 290px; }
+  .side-panel { border-left: none; border-top: 1px solid var(--border); max-height: 330px; }
   .video-stage { min-height: 240px; aspect-ratio: 16/9; }
 }
 @media (max-width: 760px) {
@@ -1390,6 +1873,7 @@ a { color: inherit; text-decoration: none; }
         <div class="summary-row"><span>Live Broadcasts</span><strong class="live-num" id="sumLive">—</strong></div>
         <div class="summary-row"><span>Upcoming</span><strong id="sumUpcoming">—</strong></div>
         <div class="summary-row"><span>Playable Channels</span><strong class="accent-num" id="sumChannels">—</strong></div>
+        <div class="summary-row"><span>Live Watchers</span><strong class="accent-num" id="sumWatching">0</strong></div>
       </div>
       <div class="updated-time" id="updatedLabel">Connecting to feed…</div>
     </div>
@@ -1406,6 +1890,7 @@ a { color: inherit; text-decoration: none; }
       <div class="section-right">
         <span id="fixtureCount">Loading…</span>
         <button type="button" id="resetFiltersBtn" class="link-accent" style="display:none">Reset filters</button>
+        <button type="button" id="openMultiViewBtn" class="multiview-launch-btn">Multi-View</button>
       </div>
     </div>
 
@@ -1415,6 +1900,46 @@ a { color: inherit; text-decoration: none; }
         <p>Fetching live and upcoming broadcast schedules.</p>
       </div>
     </div>
+
+    <section class="live-chat-section" id="liveChatSection" aria-label="Live Fan Chat">
+      <div class="live-chat-top">
+        <div>
+          <h2>Live Fan Chat</h2>
+          <p>Chat in real time in the sports lounge or jump into any live match room.</p>
+        </div>
+        <span style="font-family:var(--font-mono);font-size:12px;color:#60a5fa" id="hubChatOnline">0 online</span>
+      </div>
+      <div class="chat-widget" id="hubChatWidget">
+        <div class="chat-head">
+          <div class="chat-head-left">
+            <select id="hubChatRoomSelect" class="chat-room-select" aria-label="Select chat room">
+              <option value="global-lounge">All Sports Lounge</option>
+            </select>
+            <span class="chat-live-pill"><span class="live-dot"></span>Live</span>
+          </div>
+          <div>
+            <button type="button" class="chat-name-btn" id="hubChatNameBtn" title="Change display name">
+              <span id="hubChatNameLabel">Fan</span>
+            </button>
+            <input type="text" id="hubChatNameInput" class="chat-name-input" maxlength="24" style="display:none" aria-label="Chat display name">
+          </div>
+        </div>
+        <div class="chat-feed" id="hubChatFeed"></div>
+        <div class="chat-footer">
+          <div class="chat-reacts">
+            <button type="button" class="chat-react-btn" data-chat-react="hub" data-emoji="🔥">🔥</button>
+            <button type="button" class="chat-react-btn" data-chat-react="hub" data-emoji="🏏">🏏</button>
+            <button type="button" class="chat-react-btn" data-chat-react="hub" data-emoji="⚽">⚽</button>
+            <button type="button" class="chat-react-btn" data-chat-react="hub" data-emoji="👏">👏</button>
+            <button type="button" class="chat-react-btn" data-chat-react="hub" data-emoji="🙌">🙌</button>
+          </div>
+          <form class="chat-form" id="hubChatForm">
+            <input type="text" id="hubChatInput" class="chat-input" maxlength="280" placeholder="Type a message..." aria-label="Live chat message">
+            <button type="submit" id="hubChatSend" class="chat-send-btn">Send</button>
+          </form>
+        </div>
+      </div>
+    </section>
   </main>
 </div>
 
@@ -1451,11 +1976,14 @@ a { color: inherit; text-decoration: none; }
             <span id="playerChannelName">Channel</span>
             <span>·</span>
             <span id="playerProto" style="font-family:var(--font-mono)">HLS</span>
+            <span>·</span>
+            <span class="watch-inline" id="playerWatching"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg><span>0 watching</span></span>
           </div>
         </div>
       </div>
 
       <div class="player-top-actions">
+        <button type="button" class="icon-btn" id="playerMultiViewBtn" title="Open in Multi-View">Multi-View</button>
         <button type="button" class="icon-btn" id="shareMatchBtn" title="Share Match">Share</button>
         <button type="button" class="icon-btn" id="reloadStreamBtn" title="Reload Stream">↻ Reload</button>
         <button type="button" class="icon-btn" id="pipBtn" title="Picture-in-Picture (P)">PiP</button>
@@ -1533,23 +2061,55 @@ a { color: inherit; text-decoration: none; }
         <div class="stage-bottom-brand" id="stageBottomBrand">Sports Snap</div>
       </div>
 
-      <!-- Advanced Controls & Channels Panel -->
+      <!-- Advanced Controls, Live Chat & Channels Panel -->
       <aside class="side-panel">
         <div class="panel-tabs">
           <div class="panel-tabs-inner">
             <button type="button" class="panel-tab active" data-pane="sourcesPane" id="tabSources">Servers</button>
-            <button type="button" class="panel-tab" data-pane="controlsPane" id="tabControls">Controls Panel</button>
+            <button type="button" class="panel-tab" data-pane="chatPane" id="tabChat">Live Chat</button>
+            <button type="button" class="panel-tab" data-pane="controlsPane" id="tabControls">Controls</button>
           </div>
         </div>
 
-        <div class="panel-body">
+        <div class="panel-body" id="sidePanelBody">
           <div class="panel-pane active" id="sourcesPane">
             <div class="ctrl-title">
               <span>Available Broadcast Servers</span>
-              <span style="font-family:var(--font-mono);font-size:11px;color:var(--accent)">Protected</span>
+              <span style="font-family:var(--font-mono);font-size:11px;color:var(--accent-sky)">Protected</span>
             </div>
             <p class="server-hint" data-server-hint>Please wait a few seconds for the stream to load. Change server below if it does not play.</p>
             <div id="sourcesList" style="display:flex;flex-direction:column;gap:8px"></div>
+          </div>
+
+          <div class="panel-pane chat-pane" id="chatPane">
+            <div class="chat-widget compact">
+              <div class="chat-head">
+                <div class="chat-head-left">
+                  <span class="chat-room-title" id="playerChatTitle">Match Chat</span>
+                  <span class="chat-live-pill"><span class="live-dot"></span>Live</span>
+                </div>
+                <div>
+                  <button type="button" class="chat-name-btn" id="playerChatNameBtn" title="Change display name">
+                    <span id="playerChatNameLabel">Fan</span>
+                  </button>
+                  <input type="text" id="playerChatNameInput" class="chat-name-input" maxlength="24" style="display:none" aria-label="Chat display name">
+                </div>
+              </div>
+              <div class="chat-feed" id="playerChatFeed"></div>
+              <div class="chat-footer">
+                <div class="chat-reacts">
+                  <button type="button" class="chat-react-btn" data-chat-react="player" data-emoji="🔥">🔥</button>
+                  <button type="button" class="chat-react-btn" data-chat-react="player" data-emoji="🏏">🏏</button>
+                  <button type="button" class="chat-react-btn" data-chat-react="player" data-emoji="⚽">⚽</button>
+                  <button type="button" class="chat-react-btn" data-chat-react="player" data-emoji="👏">👏</button>
+                  <button type="button" class="chat-react-btn" data-chat-react="player" data-emoji="🙌">🙌</button>
+                </div>
+                <form class="chat-form" id="playerChatForm">
+                  <input type="text" id="playerChatInput" class="chat-input" maxlength="280" placeholder="Type a message..." aria-label="Match live chat message">
+                  <button type="submit" id="playerChatSend" class="chat-send-btn">Send</button>
+                </form>
+              </div>
+            </div>
           </div>
 
           <div class="panel-pane" id="controlsPane">
@@ -1602,6 +2162,7 @@ a { color: inherit; text-decoration: none; }
                 <span>Bitrate</span><span id="telBitrate">Auto</span>
                 <span>Buffer Ahead</span><span id="telBuf">0s</span>
                 <span>Dropped Frames</span><span id="telDrop">0</span>
+                <span>Live Watchers</span><span id="telWatching" style="color:#60a5fa">0</span>
               </div>
             </div>
 
@@ -1624,6 +2185,33 @@ a { color: inherit; text-decoration: none; }
     <div class="player-bottom-brand">
       <span data-player-bottom-brand>Sports Snap</span>
     </div>
+  </div>
+</div>
+
+<!-- Multi-View Theater Modal -->
+<div class="mv-overlay" id="multiViewOverlay" role="dialog" aria-modal="true" aria-label="Sports Snap Multi-View Theater">
+  <div class="mv-shell">
+    <div class="mv-head">
+      <div class="mv-head-left">
+        <img src="https://i.ibb.co/BTM5dLF/sportssnap-logo.png" alt="Sports Snap" referrerpolicy="no-referrer" style="height:26px;width:auto;object-fit:contain" onerror="this.style.display='none'">
+        <span class="player-slash">/</span>
+        <div>
+          <div class="mv-title">Multi-View Control Room</div>
+          <div class="mv-sub" id="mvSubTitle">0/4 active screens · Click a video or Audio to solo sound</div>
+        </div>
+      </div>
+      <div class="mv-actions">
+        <div class="mv-presets">
+          <button type="button" class="mv-preset-btn active" id="mvPreset2Btn">2 Screens</button>
+          <button type="button" class="mv-preset-btn" id="mvPreset4Btn">4 Screens</button>
+        </div>
+        <button type="button" class="primary-cta" id="mvAddBtn" style="height:32px;padding:0 12px;font-size:12px">+ Add Screen</button>
+        <button type="button" class="icon-btn" id="mvMuteAllBtn">Mute All</button>
+        <button type="button" class="icon-btn close" id="mvCloseBtn" title="Close Multi-View (Esc)" aria-label="Close Multi-View">✕</button>
+      </div>
+    </div>
+    <div class="mv-grid" id="mvGrid"></div>
+    <div class="mv-footer">Sports Snap · Multi-View</div>
   </div>
 </div>
 
@@ -1928,6 +2516,231 @@ async function shareMatch(m) {
   showToast(`Share ${title}: ${url || "Sports Snap"}`);
 }
 
+function formatWatchCount(n) {
+  if (!Number.isFinite(n) || n <= 0) return "0";
+  if (n >= 1000000) return (n / 1000000).toFixed(1) + "M";
+  if (n >= 1000) return (n / 1000).toFixed(1) + "K";
+  return String(Math.floor(n));
+}
+
+const EYE_SVG = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg>';
+let watchState = { totalOnline: 0, totalWatching: 0, matches: {} };
+let watchWs = null;
+let watchReconnectTimer = null;
+let watchPollTimer = null;
+let watchReconnectAttempt = 0;
+let watchingSlug = null;
+
+function matchWatchCount(m) {
+  const slug = getMatchSlug(m);
+  return Number(watchState.matches[slug] || 0);
+}
+
+function updateWatchDom() {
+  const sumEl = $("#sumWatching");
+  if (sumEl) sumEl.textContent = formatWatchCount(watchState.totalWatching);
+  const onlineEl = $("#hubChatOnline");
+  if (onlineEl) onlineEl.textContent = `${formatWatchCount(watchState.totalOnline)} online`;
+
+  $$("[data-watch-slug]").forEach(el => {
+    const slug = el.dataset.watchSlug;
+    const count = Number(watchState.matches[slug] || 0);
+    const labelMode = el.dataset.watchLabel === "full";
+    const span = el.querySelector("[data-watch-num]");
+    if (span) {
+      span.textContent = labelMode ? `${formatWatchCount(count)} watching` : formatWatchCount(count);
+    }
+  });
+
+  if (activeMatch) {
+    const activeSlug = getMatchSlug(activeMatch);
+    const activeCount = Number(watchState.matches[activeSlug] || 0);
+    const pw = $("#playerWatching span");
+    if (pw) pw.textContent = `${formatWatchCount(activeCount)} watching`;
+    const tw = $("#telWatching");
+    if (tw) tw.textContent = formatWatchCount(activeCount);
+  }
+}
+
+function applyWatchSnapshot(data) {
+  if (!data || typeof data !== "object") return;
+  watchState = {
+    totalOnline: typeof data.totalOnline === "number" ? data.totalOnline : watchState.totalOnline,
+    totalWatching: typeof data.totalWatching === "number" ? data.totalWatching : watchState.totalWatching,
+    matches: data.matches && typeof data.matches === "object" ? data.matches : watchState.matches
+  };
+  updateWatchDom();
+}
+
+function sendWatchMsg(payload) {
+  if (watchWs && watchWs.readyState === WebSocket.OPEN) {
+    try { watchWs.send(JSON.stringify(payload)); return true; } catch { return false; }
+  }
+  return false;
+}
+
+function setWatchingSlug(slug) {
+  const next = slug ? String(slug).trim().toLowerCase() : null;
+  if (watchingSlug === next) return;
+  watchingSlug = next;
+  if (next) sendWatchMsg({ type: "watch:join", matchSlug: next });
+  else sendWatchMsg({ type: "watch:leave" });
+}
+
+/* ===================== REAL-TIME LIVE CHAT ENGINE ===================== */
+const GLOBAL_CHAT_ROOM = "global-lounge";
+const CHAT_NAME_STORAGE = "ss_chat_name";
+let hubChatRoom = GLOBAL_CHAT_ROOM;
+let playerChatRoom = null;
+const chatRoomCache = new Map();
+
+function getSavedChatName() {
+  try {
+    const s = localStorage.getItem(CHAT_NAME_STORAGE);
+    if (s && s.trim()) return s.trim().slice(0, 24);
+  } catch {}
+  return `Fan-${Math.floor(100 + Math.random() * 899)}`;
+}
+
+let chatDisplayName = getSavedChatName();
+
+function saveChatDisplayName(raw) {
+  const clean = String(raw || "").replace(/\s+/g, " ").trim().slice(0, 24) || "Fan";
+  chatDisplayName = clean;
+  try { localStorage.setItem(CHAT_NAME_STORAGE, clean); } catch {}
+  const hl = $("#hubChatNameLabel"), pl = $("#playerChatNameLabel");
+  if (hl) hl.textContent = clean;
+  if (pl) pl.textContent = clean;
+  renderAllVisibleChats();
+  return clean;
+}
+
+function chatAuthorColor(author) {
+  if (author === chatDisplayName) return "#60a5fa";
+  let h = 0;
+  for (let i = 0; i < author.length; i++) h = (h * 31 + author.charCodeAt(i)) | 0;
+  const palette = ["#60a5fa", "#f59e0b", "#c084fc", "#38bdf8", "#fb7185"];
+  return palette[Math.abs(h) % palette.length];
+}
+
+function formatChatClock(ts) {
+  try { return new Date(ts).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }); }
+  catch { return ""; }
+}
+
+function renderChatFeedEl(feedEl, room) {
+  if (!feedEl || !room) return;
+  const list = chatRoomCache.get(room) || [];
+  if (!list.length) {
+    feedEl.innerHTML = `<div class="chat-empty"><strong>Match chat is live</strong><span>No messages yet in this room. Start the conversation below.</span></div>`;
+    return;
+  }
+  feedEl.innerHTML = list.map(m => `<div class="chat-msg" data-chat-message>
+    <div class="chat-msg-head">
+      <span class="chat-msg-author" style="color:${chatAuthorColor(String(m.author || "Fan"))}">${esc(m.author || "Fan")}</span>
+      <span class="chat-msg-time">${esc(formatChatClock(m.createdAt))}</span>
+    </div>
+    <div class="chat-msg-text">${esc(m.text || "")}</div>
+  </div>`).join("");
+  feedEl.scrollTop = feedEl.scrollHeight;
+}
+
+function renderAllVisibleChats() {
+  renderChatFeedEl($("#hubChatFeed"), hubChatRoom);
+  if (playerChatRoom) renderChatFeedEl($("#playerChatFeed"), playerChatRoom);
+}
+
+async function hydrateChatRoomHttp(room) {
+  if (!window.location.host || !room) return;
+  try {
+    const r = await fetch(`/api/chat?room=${encodeURIComponent(room)}`, { cache: "no-store" });
+    if (!r.ok) return;
+    const data = await r.json();
+    const list = Array.isArray(data?.messages) ? data.messages : [];
+    const cur = chatRoomCache.get(room) || [];
+    if (list.length >= cur.length) {
+      chatRoomCache.set(room, list.slice(-60));
+      renderAllVisibleChats();
+    }
+  } catch {}
+}
+
+function joinChatRoom(room) {
+  if (!room) return;
+  renderAllVisibleChats();
+  hydrateChatRoomHttp(room);
+  sendWatchMsg({ type: "chat:join", room });
+}
+
+function leaveChatRoom(room) {
+  if (!room) return;
+  sendWatchMsg({ type: "chat:leave", room });
+}
+
+function sendChatText(room, text) {
+  const clean = String(text || "").replace(/\s+/g, " ").trim().slice(0, 280);
+  if (!clean) return false;
+  return sendWatchMsg({ type: "chat:send", room, author: chatDisplayName, text: clean });
+}
+
+async function fetchWatchFallback() {
+  if (!window.location.host) return;
+  try {
+    const r = await fetch("/api/watch-counts", { cache: "no-store" });
+    if (r.ok) applyWatchSnapshot(await r.json());
+  } catch {}
+}
+
+function connectWatchSocket() {
+  if (!window.location.host) return;
+  if (watchWs && (watchWs.readyState === WebSocket.OPEN || watchWs.readyState === WebSocket.CONNECTING)) return;
+  const proto = window.location.protocol === "https:" ? "wss:" : "ws:";
+  try {
+    const s = new WebSocket(`${proto}//${window.location.host}/ws/watch-count`);
+    watchWs = s;
+    s.onopen = () => {
+      watchReconnectAttempt = 0;
+      clearInterval(watchPollTimer);
+      watchPollTimer = null;
+      if (watchingSlug) sendWatchMsg({ type: "watch:join", matchSlug: watchingSlug });
+      if (hubChatRoom) sendWatchMsg({ type: "chat:join", room: hubChatRoom });
+      if (playerChatRoom) sendWatchMsg({ type: "chat:join", room: playerChatRoom });
+    };
+    s.onmessage = ev => {
+      try {
+        const msg = JSON.parse(String(ev.data));
+        if (!msg || typeof msg !== "object") return;
+        if (msg.type === "watch:sync" || msg.type === "watch:update") {
+          applyWatchSnapshot(msg);
+        } else if (msg.type === "chat:sync" && typeof msg.room === "string") {
+          const incoming = Array.isArray(msg.messages) ? msg.messages.slice(-60) : [];
+          chatRoomCache.set(msg.room, incoming);
+          renderAllVisibleChats();
+        } else if (msg.type === "chat:message" && msg.message && typeof msg.message.room === "string") {
+          const room = msg.message.room;
+          const cur = chatRoomCache.get(room) || [];
+          if (!cur.some(x => x.id === msg.message.id)) {
+            chatRoomCache.set(room, [...cur, msg.message].slice(-60));
+            renderAllVisibleChats();
+          }
+        } else if (msg.type === "chat:error" && typeof msg.message === "string") {
+          showToast(msg.message);
+        }
+      } catch {}
+    };
+    s.onclose = () => {
+      if (watchWs === s) watchWs = null;
+      if (!watchPollTimer) watchPollTimer = setInterval(fetchWatchFallback, 8000);
+      if (!watchReconnectTimer) {
+        const delay = Math.min(10000, 1000 * Math.pow(2, watchReconnectAttempt));
+        watchReconnectAttempt = Math.min(watchReconnectAttempt + 1, 4);
+        watchReconnectTimer = setTimeout(() => { watchReconnectTimer = null; connectWatchSocket(); }, delay);
+      }
+    };
+    s.onerror = () => {};
+  } catch {}
+}
+
 function cardHtml(m, idx) {
   const i = eventInfo(m);
   const st = matchStatus(m);
@@ -1935,6 +2748,10 @@ function cardHtml(m, idx) {
   const streams = live ? validStreams(m) : [];
   const playable = live && streams.length > 0;
   const a = teamA(m), b = teamB(m);
+  const slug = getMatchSlug(m);
+  const watching = matchWatchCount(m);
+
+  const inMulti = multiViewSlots.some(s => getMatchSlug(s.match) === slug);
 
   return `<article class="card ${playable ? "playable" : "muted-card"}" data-index="${idx}">
     <div class="card-kicker">
@@ -1942,6 +2759,7 @@ function cardHtml(m, idx) {
         ${live ? '<span class="live-inline"><span class="live-dot"></span>LIVE</span>' : `<span>${st === "UPCOMING" ? "Upcoming" : "Ended"}</span>`}
         <span>·</span>
         <span class="card-kicker-cat">${esc(m.Category || "Sports")}</span>
+        ${live || watching > 0 ? `<span>·</span><span class="watch-inline" data-watch-slug="${esc(slug)}" title="Live Watchers">${EYE_SVG}<span data-watch-num>${formatWatchCount(watching)}</span></span>` : ""}
       </div>
       <span class="card-time">${esc(timeText(m))}</span>
     </div>
@@ -1956,6 +2774,7 @@ function cardHtml(m, idx) {
         <div class="card-league">${esc(eventName(m))}</div>
       </div>
       <div class="card-actions">
+        ${playable ? `<button type="button" class="multi-toggle-btn ${inMulti ? "active" : ""}" data-multi-idx="${idx}" title="${inMulti ? "Remove from Multi-View" : "Add to Multi-View"}">${inMulti ? "✓ Multi" : "+ Multi"}</button>` : ""}
         <button type="button" class="share-btn" data-share-idx="${idx}" title="Share Match" aria-label="Share ${esc(m.event_name || eventName(m))}">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><line x1="8.59" y1="13.51" x2="15.42" y2="17.49"/><line x1="15.41" y1="6.51" x2="8.59" y2="10.49"/></svg>
           <span>Share</span>
@@ -1973,6 +2792,9 @@ function listRowHtml(m, idx) {
   const streams = live ? validStreams(m) : [];
   const playable = live && streams.length > 0;
   const a = teamA(m);
+  const slug = getMatchSlug(m);
+  const watching = matchWatchCount(m);
+  const inMulti = multiViewSlots.some(s => getMatchSlug(s.match) === slug);
 
   return `<div class="list-row ${playable ? "playable" : "muted-card"}" data-index="${idx}">
     <div class="list-left">
@@ -1982,12 +2804,14 @@ function listRowHtml(m, idx) {
         <div class="list-sub">
           ${live ? '<span class="live-inline"><span class="live-dot"></span>LIVE</span>' : `<span>${st === "UPCOMING" ? "Upcoming" : "Ended"}</span>`}
           <span>·</span><span>${esc(m.Category || "Sports")}</span>
+          ${live || watching > 0 ? `<span>·</span><span class="watch-inline" data-watch-slug="${esc(slug)}" data-watch-label="full">${EYE_SVG}<span data-watch-num>${formatWatchCount(watching)} watching</span></span>` : ""}
           <span>·</span><span>${esc(eventName(m))}</span>
         </div>
       </div>
     </div>
     <div class="list-right">
       <span class="card-time">${esc(timeText(m))}</span>
+      ${playable ? `<button type="button" class="multi-toggle-btn ${inMulti ? "active" : ""}" data-multi-idx="${idx}" title="${inMulti ? "Remove from Multi-View" : "Add to Multi-View"}">${inMulti ? "✓ Multi" : "+ Multi"}</button>` : ""}
       <button type="button" class="share-btn" data-share-idx="${idx}" title="Share Match" aria-label="Share ${esc(m.event_name || eventName(m))}">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><line x1="8.59" y1="13.51" x2="15.42" y2="17.49"/><line x1="15.41" y1="6.51" x2="8.59" y2="10.49"/></svg>
         <span>Share</span>
@@ -2156,6 +2980,14 @@ function render() {
     area.innerHTML = renderGroup([...cricket, ...football, ...other], "", false);
   }
 
+  area.querySelectorAll("[data-multi-idx]").forEach(btn => {
+    btn.onclick = e => {
+      e.stopPropagation();
+      const match = allMatches[Number(btn.dataset.multiIdx)];
+      if (match) toggleMultiViewMatch(match);
+    };
+  });
+
   area.querySelectorAll("[data-share-idx]").forEach(btn => {
     btn.onclick = e => {
       e.stopPropagation();
@@ -2167,6 +2999,8 @@ function render() {
   area.querySelectorAll("[data-index]").forEach(el => {
     el.onclick = () => openMatchByIndex(Number(el.dataset.index));
   });
+
+  updateMultiViewLauncher();
 }
 
 function resetFilters() {
@@ -2207,6 +3041,8 @@ function destroyPlayerEngines() {
 function setPane(paneId) {
   $$(".panel-tab").forEach(t => t.classList.toggle("active", t.dataset.pane === paneId));
   $$(".panel-pane").forEach(p => p.classList.toggle("active", p.id === paneId));
+  const body = $("#sidePanelBody");
+  if (body) body.classList.toggle("chat-mode", paneId === "chatPane");
 }
 
 function updateVideoFilter() {
@@ -2425,7 +3261,17 @@ function openPlayer(match, streams) {
     };
   });
 
+  const nextPlayerRoom = getMatchSlug(match);
+  if (playerChatRoom && playerChatRoom !== nextPlayerRoom && playerChatRoom !== hubChatRoom) {
+    leaveChatRoom(playerChatRoom);
+  }
+  playerChatRoom = nextPlayerRoom;
+  $("#playerChatTitle").textContent = match.event_name || eventName(match);
+
   $("#playerOverlay").classList.add("open");
+  setWatchingSlug(nextPlayerRoom);
+  joinChatRoom(nextPlayerRoom);
+  updateWatchDom();
   loadStreamSource(defaultIdx, true);
   startTelemetry();
 }
@@ -2435,8 +3281,421 @@ function closePlayer() {
   loadWatchdogTimer = null;
   clearInterval(telemetryTimer);
   destroyPlayerEngines();
+  if (playerChatRoom && playerChatRoom !== hubChatRoom) {
+    leaveChatRoom(playerChatRoom);
+  }
+  playerChatRoom = null;
   activeMatch = null;
+  setWatchingSlug(multiViewOpen && multiViewSlots.length ? getMatchSlug(multiViewSlots[0].match) : null);
   $("#playerOverlay").classList.remove("open");
+}
+
+/* ===================== MULTI-VIEW ENGINE ===================== */
+let multiViewOpen = false;
+let multiViewSlots = [];
+let multiViewAudioSlotId = null;
+const multiViewEngines = new Map();
+
+function getPlayableLiveMatches() {
+  return allMatches
+    .filter(m => isLive(m) && validStreams(m).length > 0)
+    .sort((a, b) => categoryPriorityRank(a.Category) - categoryPriorityRank(b.Category));
+}
+
+function updateMultiViewLauncher() {
+  const btn = $("#openMultiViewBtn");
+  if (!btn) return;
+  const playableCount = getPlayableLiveMatches().length;
+  btn.disabled = playableCount === 0;
+  btn.textContent = multiViewSlots.length > 0 ? `Multi-View (${multiViewSlots.length}/4)` : "Multi-View";
+}
+
+function makeMultiSlot(match) {
+  const streams = validStreams(match);
+  return {
+    slotId: `mv_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 7)}`,
+    match,
+    sources: streams,
+    activeIndex: pickDefaultServerIndex(streams),
+    autoDiscover: true,
+    tried: new Set([pickDefaultServerIndex(streams)]),
+    confirmed: false
+  };
+}
+
+function destroyTileEngine(slotId) {
+  const rec = multiViewEngines.get(slotId);
+  if (!rec) return;
+  clearTimeout(rec.watchdog);
+  if (rec.hls) { try { rec.hls.destroy(); } catch {} }
+  if (rec.dash) { try { rec.dash.reset(); } catch {} }
+  if (rec.video) {
+    rec.video.onplaying = null;
+    rec.video.oncanplay = null;
+    rec.video.onwaiting = null;
+    rec.video.pause();
+    rec.video.removeAttribute("src");
+    rec.video.load();
+  }
+  multiViewEngines.delete(slotId);
+}
+
+function destroyAllMultiViewEngines() {
+  for (const id of [...multiViewEngines.keys()]) {
+    destroyTileEngine(id);
+  }
+}
+
+function syncMultiViewAudioState() {
+  multiViewSlots.forEach(slot => {
+    const tile = document.querySelector(`[data-mv-tile="${slot.slotId}"]`);
+    const isAudio = multiViewAudioSlotId === slot.slotId;
+    if (tile) {
+      tile.classList.toggle("audio-active", isAudio);
+      const ab = tile.querySelector("[data-mv-audio]");
+      if (ab) {
+        ab.classList.toggle("audio-on", isAudio);
+        ab.textContent = isAudio ? "🔊 Audio" : "🔇 Muted";
+      }
+      const v = tile.querySelector("video");
+      if (v) {
+        v.muted = !isAudio;
+        if (isAudio && v.paused) v.play().catch(() => {});
+      }
+    }
+  });
+  if (multiViewOpen && multiViewSlots.length) {
+    const focused = multiViewSlots.find(s => s.slotId === multiViewAudioSlotId);
+    setWatchingSlug(getMatchSlug((focused || multiViewSlots[0]).match));
+  }
+}
+
+function loadTileStream(slot) {
+  const tile = document.querySelector(`[data-mv-tile="${slot.slotId}"]`);
+  if (!tile) return;
+  const video = tile.querySelector("video");
+  const loader = tile.querySelector(".mv-loader");
+  const errBox = tile.querySelector(".mv-err");
+  const errMsg = tile.querySelector(".mv-err-msg");
+  const protoEl = tile.querySelector(".mv-proto");
+  const srvSel = tile.querySelector("[data-mv-srv]");
+  if (srvSel) srvSel.value = String(slot.activeIndex);
+
+  destroyTileEngine(slot.slotId);
+  slot.confirmed = false;
+  if (loader) loader.classList.add("show");
+  if (errBox) errBox.classList.remove("show");
+
+  const src = slot.sources[slot.activeIndex];
+  const secret = src ? streamVault.get(src.tokenId) : null;
+  if (!src || !secret) {
+    if (!advanceTileServer(slot, src?.tokenId)) {
+      if (loader) loader.classList.remove("show");
+      if (errBox) errBox.classList.add("show");
+      if (errMsg) errMsg.textContent = "Protected stream feed unavailable.";
+    }
+    return;
+  }
+
+  const proto = detectProtocol(src);
+  if (protoEl) protoEl.textContent = proto;
+  const hasClearKey = Boolean(secret.kid && secret.key);
+  const rec = { video, hls: null, dash: null, watchdog: null };
+  multiViewEngines.set(slot.slotId, rec);
+
+  video.muted = multiViewAudioSlotId !== slot.slotId;
+  video.volume = 0.85;
+
+  const confirmTileWorking = () => {
+    clearTimeout(rec.watchdog);
+    slot.confirmed = true;
+    slot.autoDiscover = false;
+    if (loader) loader.classList.remove("show");
+    if (errBox) errBox.classList.remove("show");
+    if (src.tokenId) {
+      failedTokens.delete(src.tokenId);
+      workingTokens.add(src.tokenId);
+    }
+  };
+
+  video.onplaying = confirmTileWorking;
+  video.oncanplay = () => { if (loader) loader.classList.remove("show"); };
+  video.onwaiting = () => { if (loader) loader.classList.add("show"); };
+
+  if (slot.autoDiscover && slot.sources.length > 1) {
+    rec.watchdog = setTimeout(() => {
+      if (!slot.confirmed && multiViewOpen) advanceTileServer(slot, src.tokenId);
+    }, 7000);
+  }
+
+  if (proto === "DASH") {
+    if (hasClearKey && !isClearKeyEmeAvailable()) {
+      clearTimeout(rec.watchdog);
+      if (advanceTileServer(slot, src.tokenId)) return;
+      if (loader) loader.classList.remove("show");
+      if (errBox) errBox.classList.add("show");
+      if (errMsg) errMsg.textContent = "ClearKey DASH requires HTTPS or localhost. Pick an HLS server above.";
+      return;
+    }
+    try {
+      const player = dashjs.MediaPlayer().create();
+      rec.dash = player;
+      player.updateSettings({
+        streaming: {
+          delay: { liveDelay: 6 },
+          gaps: { jumpGaps: true, jumpLargeGaps: true, smallGapLimit: 2.5, enableStallFix: true },
+          ...(hasClearKey ? { protection: { ignoreEmeEncryptedEvent: true } } : {})
+        }
+      });
+      player.initialize(video, undefined, true);
+      if (hasClearKey) {
+        const kidHex = secret.kid, keyHex = secret.key;
+        player.addResponseInterceptor(async response => {
+          let xml = "";
+          if (typeof response.data === "string") xml = response.data;
+          else if (response.data instanceof ArrayBuffer) xml = new TextDecoder("utf-8").decode(response.data);
+          if (xml && xml.includes("<MPD")) {
+            const patched = patchMpdForClearKey(xml, kidHex);
+            response.data = response.data instanceof ArrayBuffer ? new TextEncoder().encode(patched).buffer : patched;
+          }
+          return response;
+        });
+        player.setProtectionData({
+          "org.w3.clearkey": { priority: 0, clearkeys: { [toClearKeyBase64Url(kidHex)]: toClearKeyBase64Url(keyHex) } }
+        });
+      }
+      player.on(dashjs.MediaPlayer.events.STREAM_INITIALIZED, () => {
+        if (loader) loader.classList.remove("show");
+      });
+      player.on(dashjs.MediaPlayer.events.ERROR, () => {
+        clearTimeout(rec.watchdog);
+        if (advanceTileServer(slot, src.tokenId)) return;
+        if (loader) loader.classList.remove("show");
+        if (errBox) errBox.classList.add("show");
+        if (errMsg) errMsg.textContent = "Unable to decode this DASH server. Try another server.";
+      });
+      player.attachSource(secret.stream_url);
+    } catch {
+      if (advanceTileServer(slot, src.tokenId)) return;
+      if (loader) loader.classList.remove("show");
+      if (errBox) errBox.classList.add("show");
+      if (errMsg) errMsg.textContent = "DASH engine failed to initialize.";
+    }
+  } else if (proto === "HLS" && window.Hls && Hls.isSupported()) {
+    const hls = new Hls({ enableWorker: true, lowLatencyMode: true, backBufferLength: 20 });
+    rec.hls = hls;
+    hls.loadSource(secret.stream_url);
+    hls.attachMedia(video);
+    hls.on(Hls.Events.MANIFEST_PARSED, () => {
+      if (loader) loader.classList.remove("show");
+      video.play().catch(() => {});
+    });
+    hls.on(Hls.Events.ERROR, (_e, data) => {
+      if (!data.fatal) return;
+      if (slot.autoDiscover && slot.sources.length > 1 && advanceTileServer(slot, src.tokenId)) return;
+      if (data.type === Hls.ErrorTypes.NETWORK_ERROR) { hls.startLoad(); return; }
+      if (data.type === Hls.ErrorTypes.MEDIA_ERROR) { hls.recoverMediaError(); return; }
+      if (loader) loader.classList.remove("show");
+      if (errBox) errBox.classList.add("show");
+      if (errMsg) errMsg.textContent = "Server connection failed. Try another server.";
+    });
+  } else {
+    video.src = secret.stream_url;
+    video.play().catch(() => {});
+  }
+}
+
+function advanceTileServer(slot, failedTokenId) {
+  if (failedTokenId) {
+    workingTokens.delete(failedTokenId);
+    failedTokens.add(failedTokenId);
+  }
+  if (!slot.autoDiscover || slot.sources.length <= 1) return false;
+  const nextIdx = slot.sources.findIndex((_, i) => !slot.tried.has(i));
+  if (nextIdx < 0) {
+    slot.autoDiscover = false;
+    return false;
+  }
+  slot.tried.add(nextIdx);
+  slot.activeIndex = nextIdx;
+  loadTileStream(slot);
+  return true;
+}
+
+function renderMultiViewGrid() {
+  destroyAllMultiViewEngines();
+  const grid = $("#mvGrid");
+  const playable = getPlayableLiveMatches();
+  $("#mvSubTitle").textContent = `${multiViewSlots.length}/4 active screens · Click a video or Audio to solo sound`;
+  $("#mvPreset2Btn").classList.toggle("active", multiViewSlots.length <= 2);
+  $("#mvPreset4Btn").classList.toggle("active", multiViewSlots.length >= 3);
+  $("#mvAddBtn").style.display = multiViewSlots.length < 4 && playable.length > 0 ? "inline-flex" : "none";
+  grid.classList.toggle("cols-1", multiViewSlots.length <= 1);
+
+  if (!multiViewSlots.length) {
+    grid.innerHTML = `<div style="grid-column:1/-1;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:40px;color:var(--muted);text-align:center">
+      <strong style="color:#fff;font-size:14px">No live streams selected</strong>
+      <span style="font-size:12px;margin-top:4px">Click Add Screen to load up to 4 live broadcasts.</span>
+    </div>`;
+    return;
+  }
+
+  const matchOptsHtml = selectedSlug => playable.map(m => {
+    const s = getMatchSlug(m);
+    return `<option value="${esc(s)}" ${s === selectedSlug ? "selected" : ""}>${esc(m.event_name || eventName(m))}</option>`;
+  }).join("");
+
+  grid.innerHTML = multiViewSlots.map((slot, idx) => {
+    const slug = getMatchSlug(slot.match);
+    const isAudio = multiViewAudioSlotId === slot.slotId;
+    const srvOpts = slot.sources.map((s, i) => `<option value="${i}" ${i === slot.activeIndex ? "selected" : ""}>${esc(s.channel_name || "Server " + (i + 1))}</option>`).join("");
+    return `<div class="mv-tile ${isAudio ? "audio-active" : ""}" data-mv-tile="${esc(slot.slotId)}">
+      <div class="mv-tile-bar">
+        <div class="mv-tile-left">
+          <span class="mv-tile-num">#${idx + 1}</span>
+          <select class="mv-select match-sel" data-mv-match aria-label="Screen ${idx + 1} match">${matchOptsHtml(slug)}</select>
+          <select class="mv-select srv-sel" data-mv-srv aria-label="Screen ${idx + 1} server">${srvOpts}</select>
+        </div>
+        <div class="mv-tile-btns">
+          <button type="button" class="mv-btn ${isAudio ? "audio-on" : ""}" data-mv-audio>${isAudio ? "🔊 Audio" : "🔇 Muted"}</button>
+          <button type="button" class="mv-btn" data-mv-reload title="Reload stream">↻</button>
+          <button type="button" class="mv-btn" data-mv-expand title="Open in full player">⛶</button>
+          ${multiViewSlots.length > 1 ? `<button type="button" class="mv-btn close-tile" data-mv-remove title="Remove screen">✕</button>` : ""}
+        </div>
+      </div>
+      <div class="mv-stage">
+        <video muted playsinline controlsList="nodownload noplaybackrate"></video>
+        <div class="mv-watermark">
+          <img src="https://i.ibb.co/BTM5dLF/sportssnap-logo.png" alt="Sports Snap" referrerpolicy="no-referrer" onerror="this.style.display='none'">
+          <span class="mv-proto">LIVE</span>
+        </div>
+        <div class="mv-loader show"><div class="spinner"></div><span>Loading server… change server above if stalled</span></div>
+        <div class="mv-err"><p class="mv-err-msg">Stream unavailable</p><div style="display:flex;gap:8px"><button type="button" class="primary-cta" data-mv-retry style="padding:6px 12px;font-size:11px">Retry</button><button type="button" class="primary-cta secondary" data-mv-next style="padding:6px 12px;font-size:11px">Next Server</button></div></div>
+      </div>
+    </div>`;
+  }).join("");
+
+  multiViewSlots.forEach(slot => {
+    const tile = grid.querySelector(`[data-mv-tile="${slot.slotId}"]`);
+    if (!tile) return;
+    const video = tile.querySelector("video");
+    video.oncontextmenu = e => e.preventDefault();
+    video.ondragstart = e => e.preventDefault();
+    video.onclick = () => {
+      multiViewAudioSlotId = multiViewAudioSlotId === slot.slotId ? null : slot.slotId;
+      syncMultiViewAudioState();
+    };
+    tile.querySelector(".mv-stage").ondblclick = () => {
+      closeMultiView();
+      openPlayer(slot.match, validStreams(slot.match));
+    };
+    tile.querySelector("[data-mv-audio]").onclick = () => {
+      multiViewAudioSlotId = multiViewAudioSlotId === slot.slotId ? null : slot.slotId;
+      syncMultiViewAudioState();
+    };
+    tile.querySelector("[data-mv-reload]").onclick = () => {
+      slot.autoDiscover = false;
+      loadTileStream(slot);
+    };
+    tile.querySelector("[data-mv-retry]").onclick = () => {
+      slot.autoDiscover = false;
+      loadTileStream(slot);
+    };
+    tile.querySelector("[data-mv-next]").onclick = () => {
+      slot.autoDiscover = false;
+      if (slot.sources.length > 1) {
+        slot.activeIndex = (slot.activeIndex + 1) % slot.sources.length;
+        loadTileStream(slot);
+      }
+    };
+    tile.querySelector("[data-mv-expand]").onclick = () => {
+      closeMultiView();
+      openPlayer(slot.match, validStreams(slot.match));
+    };
+    const remBtn = tile.querySelector("[data-mv-remove]");
+    if (remBtn) {
+      remBtn.onclick = () => {
+        multiViewSlots = multiViewSlots.filter(s => s.slotId !== slot.slotId);
+        if (multiViewAudioSlotId === slot.slotId) multiViewAudioSlotId = null;
+        renderMultiViewGrid();
+        render();
+      };
+    }
+    tile.querySelector("[data-mv-match]").onchange = e => {
+      const nextMatch = playable.find(m => getMatchSlug(m) === e.target.value);
+      if (nextMatch) {
+        const idx = multiViewSlots.findIndex(s => s.slotId === slot.slotId);
+        if (idx >= 0) {
+          multiViewSlots[idx] = { ...makeMultiSlot(nextMatch), slotId: slot.slotId };
+          renderMultiViewGrid();
+          render();
+        }
+      }
+    };
+    tile.querySelector("[data-mv-srv]").onchange = e => {
+      slot.autoDiscover = false;
+      slot.activeIndex = Number(e.target.value);
+      loadTileStream(slot);
+    };
+
+    loadTileStream(slot);
+  });
+
+  syncMultiViewAudioState();
+}
+
+function toggleMultiViewMatch(match) {
+  if (!isLive(match) || !validStreams(match).length) {
+    showToast("Only live playable matches can be added to Multi-View");
+    return;
+  }
+  const slug = getMatchSlug(match);
+  const exists = multiViewSlots.some(s => getMatchSlug(s.match) === slug);
+  if (exists) {
+    multiViewSlots = multiViewSlots.filter(s => getMatchSlug(s.match) !== slug);
+    showToast(`Removed from Multi-View (${multiViewSlots.length}/4)`);
+  } else if (multiViewSlots.length >= 4) {
+    showToast("Multi-View supports up to 4 screens at once");
+    return;
+  } else {
+    multiViewSlots = [...multiViewSlots, makeMultiSlot(match)];
+    showToast(`Added to Multi-View (${multiViewSlots.length}/4)`);
+  }
+  render();
+}
+
+function openMultiView(seedMatch) {
+  const playable = getPlayableLiveMatches();
+  if (!playable.length) {
+    showToast("No live playable streams available for Multi-View");
+    return;
+  }
+  if (activeMatch) closePlayer();
+
+  if (seedMatch && validStreams(seedMatch).length) {
+    const seedSlug = getMatchSlug(seedMatch);
+    if (!multiViewSlots.some(s => getMatchSlug(s.match) === seedSlug)) {
+      multiViewSlots = [makeMultiSlot(seedMatch), ...multiViewSlots].slice(0, 4);
+    }
+  }
+  if (!multiViewSlots.length) {
+    multiViewSlots = playable.slice(0, 2).map(makeMultiSlot);
+  } else if (seedMatch && multiViewSlots.length === 1 && playable.length > 1) {
+    const second = playable.find(m => getMatchSlug(m) !== getMatchSlug(multiViewSlots[0].match));
+    if (second) multiViewSlots = [...multiViewSlots, makeMultiSlot(second)];
+  }
+
+  multiViewOpen = true;
+  $("#multiViewOverlay").classList.add("open");
+  renderMultiViewGrid();
+  render();
+}
+
+function closeMultiView() {
+  multiViewOpen = false;
+  destroyAllMultiViewEngines();
+  $("#multiViewOverlay").classList.remove("open");
+  setWatchingSlug(activeMatch ? getMatchSlug(activeMatch) : null);
 }
 
 function startTelemetry() {
@@ -2638,6 +3897,23 @@ async function loadData() {
       } catch {}
     }
 
+    const roomSel = $("#hubChatRoomSelect");
+    if (roomSel) {
+      const seen = new Set([GLOBAL_CHAT_ROOM]);
+      const opts = [`<option value="${GLOBAL_CHAT_ROOM}">All Sports Lounge</option>`];
+      allMatches
+        .filter(isLive)
+        .sort((a, b) => categoryPriorityRank(a.Category) - categoryPriorityRank(b.Category))
+        .forEach(m => {
+          const slug = getMatchSlug(m);
+          if (!slug || seen.has(slug)) return;
+          seen.add(slug);
+          opts.push(`<option value="${esc(slug)}">● ${esc(m.event_name || eventName(m))}</option>`);
+        });
+      roomSel.innerHTML = opts.join("");
+      roomSel.value = seen.has(hubChatRoom) ? hubChatRoom : GLOBAL_CHAT_ROOM;
+    }
+
     renderCategories();
     render();
   } catch (err) {
@@ -2814,6 +4090,7 @@ function checkDevTools() {
   if (open) {
     overlay.classList.add("show");
     if (activeMatch) closePlayer();
+    if (multiViewOpen) closeMultiView();
   } else {
     overlay.classList.remove("show");
   }
@@ -2821,8 +4098,60 @@ function checkDevTools() {
 setInterval(checkDevTools, 900);
 window.addEventListener("resize", checkDevTools);
 
+$("#openMultiViewBtn").onclick = () => openMultiView();
+$("#playerMultiViewBtn").onclick = () => {
+  const m = activeMatch;
+  openMultiView(m || undefined);
+};
+$("#mvCloseBtn").onclick = closeMultiView;
+$("#mvMuteAllBtn").onclick = () => {
+  multiViewAudioSlotId = null;
+  syncMultiViewAudioState();
+  showToast("All Multi-View screens muted");
+};
+$("#mvAddBtn").onclick = () => {
+  const playable = getPlayableLiveMatches();
+  if (!playable.length || multiViewSlots.length >= 4) return;
+  const used = new Set(multiViewSlots.map(s => getMatchSlug(s.match)));
+  const pick = playable.find(m => !used.has(getMatchSlug(m))) || playable[multiViewSlots.length % playable.length];
+  multiViewSlots = [...multiViewSlots, makeMultiSlot(pick)];
+  renderMultiViewGrid();
+  render();
+};
+$("#mvPreset2Btn").onclick = () => {
+  const playable = getPlayableLiveMatches();
+  if (multiViewSlots.length > 2) multiViewSlots = multiViewSlots.slice(0, 2);
+  else {
+    const used = new Set(multiViewSlots.map(s => getMatchSlug(s.match)));
+    while (multiViewSlots.length < Math.min(2, playable.length)) {
+      const p = playable.find(m => !used.has(getMatchSlug(m)));
+      if (!p) break;
+      used.add(getMatchSlug(p));
+      multiViewSlots.push(makeMultiSlot(p));
+    }
+  }
+  renderMultiViewGrid();
+  render();
+};
+$("#mvPreset4Btn").onclick = () => {
+  const playable = getPlayableLiveMatches();
+  const used = new Set(multiViewSlots.map(s => getMatchSlug(s.match)));
+  while (multiViewSlots.length < Math.min(4, playable.length)) {
+    const p = playable.find(m => !used.has(getMatchSlug(m)));
+    if (!p) break;
+    used.add(getMatchSlug(p));
+    multiViewSlots.push(makeMultiSlot(p));
+  }
+  renderMultiViewGrid();
+  render();
+};
+
 document.addEventListener("keydown", e => {
   if (["INPUT", "SELECT", "TEXTAREA"].includes(document.activeElement?.tagName)) return;
+  if (multiViewOpen) {
+    if (e.key === "Escape") closeMultiView();
+    return;
+  }
   if (!activeMatch) {
     if (e.key === "/") { e.preventDefault(); $("#searchInput").focus(); }
     return;
@@ -2838,64 +4167,74 @@ document.addEventListener("keydown", e => {
   else if (e.key === "ArrowRight" || e.key.toLowerCase() === "l") $("#fwBtn").click();
 });
 
-/* Click-Triggered & Touch-Triggered Redirect Ads (20s cooldown) */
-(() => {
-  const COOLDOWN_MS = 20000;
-  const KEY = "ss_ad_last_ts";
-  const _AD = [
-    "aHR0cHM6Ly93d3cuZWZmZWN0aXZlY3BtbmV0d29yay5jb20veXhkcHFp",
-    "ZXQ1P2tleT05MzA4OTQyNzRjM2U5ZTlkMjliNTc2MjE0MjJlOTA2ZA=="
-  ];
-  const readTs = () => {
-    try { const v = Number(sessionStorage.getItem(KEY) || 0); return Number.isFinite(v) && v > 0 ? v : 0; }
-    catch { return 0; }
+function bindChatNameEditor(btnId, inputId) {
+  const btn = $(btnId), inp = $(inputId);
+  if (!btn || !inp) return;
+  btn.onclick = () => {
+    inp.value = chatDisplayName;
+    btn.style.display = "none";
+    inp.style.display = "inline-block";
+    inp.focus();
+    inp.select();
   };
-  const writeTs = ts => { try { sessionStorage.setItem(KEY, String(ts)); } catch {} };
-  const skipEl = t => t instanceof Element && Boolean(t.closest("input, textarea, select, option"));
-
-  let lastTs = readTs();
-  let lastTouchTs = 0;
-  let tx = 0, ty = 0;
-
-  const fireAd = () => {
-    const now = Date.now();
-    if (now - lastTs < COOLDOWN_MS) return;
-    lastTs = now;
-    writeTs(now);
-    try {
-      const a = document.createElement("a");
-      a.href = atob(_AD.join(""));
-      a.target = "_blank";
-      a.rel = "noopener noreferrer";
-      a.style.display = "none";
-      document.body.appendChild(a);
-      a.click();
-      a.remove();
-    } catch {}
+  const commit = () => {
+    saveChatDisplayName(inp.value);
+    inp.style.display = "none";
+    btn.style.display = "inline-flex";
   };
+  inp.onblur = commit;
+  inp.onkeydown = e => {
+    if (e.key === "Enter") { e.preventDefault(); inp.blur(); }
+  };
+}
 
-  document.addEventListener("touchstart", e => {
-    if (!e.isTrusted || !e.touches.length) return;
-    tx = e.touches[0].clientX;
-    ty = e.touches[0].clientY;
-  }, { capture: true, passive: true });
+saveChatDisplayName(chatDisplayName);
+bindChatNameEditor("#hubChatNameBtn", "#hubChatNameInput");
+bindChatNameEditor("#playerChatNameBtn", "#playerChatNameInput");
 
-  document.addEventListener("touchend", e => {
-    if (!e.isTrusted || skipEl(e.target)) return;
-    if (e.changedTouches && e.changedTouches.length) {
-      if (Math.abs(e.changedTouches[0].clientX - tx) > 12 || Math.abs(e.changedTouches[0].clientY - ty) > 12) return;
+$("#hubChatRoomSelect").onchange = e => {
+  const prev = hubChatRoom;
+  const next = e.target.value || GLOBAL_CHAT_ROOM;
+  if (prev && prev !== next && prev !== playerChatRoom) leaveChatRoom(prev);
+  hubChatRoom = next;
+  joinChatRoom(next);
+};
+
+$("#hubChatForm").onsubmit = e => {
+  e.preventDefault();
+  const inp = $("#hubChatInput");
+  if (!inp.value.trim()) return;
+  if (sendChatText(hubChatRoom, inp.value)) inp.value = "";
+  else showToast("Connecting to live chat… try again in a moment.");
+};
+
+$("#playerChatForm").onsubmit = e => {
+  e.preventDefault();
+  const inp = $("#playerChatInput");
+  if (!inp.value.trim() || !playerChatRoom) return;
+  if (sendChatText(playerChatRoom, inp.value)) inp.value = "";
+  else showToast("Connecting to live chat… try again in a moment.");
+};
+
+$$("[data-chat-react]").forEach(btn => {
+  btn.onclick = () => {
+    const scope = btn.dataset.chatReact;
+    const emoji = btn.dataset.emoji || "🔥";
+    const inp = scope === "player" ? $("#playerChatInput") : $("#hubChatInput");
+    const room = scope === "player" ? playerChatRoom : hubChatRoom;
+    if (!room) return;
+    if (inp && inp.value.trim()) {
+      inp.value = `${inp.value}${inp.value.endsWith(" ") ? "" : " "}${emoji} `.slice(0, 280);
+      inp.focus();
+      return;
     }
-    lastTouchTs = Date.now();
-    fireAd();
-  }, { capture: true, passive: true });
+    sendChatText(room, emoji);
+  };
+});
 
-  document.addEventListener("click", e => {
-    if (!e.isTrusted || skipEl(e.target)) return;
-    if (Date.now() - lastTouchTs < 750) return;
-    fireAd();
-  }, { capture: true, passive: true });
-})();
-
+fetchWatchFallback();
+connectWatchSocket();
+joinChatRoom(hubChatRoom);
 loadData();
 })();
 </script>

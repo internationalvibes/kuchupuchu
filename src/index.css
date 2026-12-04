@@ -8,16 +8,17 @@
 
 :root {
   color-scheme: dark;
-  --ss-bg: #090b0e;
-  --ss-surface-1: #10141b;
-  --ss-surface-2: #161b24;
-  --ss-surface-3: #1e2531;
-  --ss-border: #232a36;
-  --ss-border-strong: #313b4d;
-  --ss-text: #f3f5f8;
-  --ss-muted: #8e9aaf;
-  --ss-accent: #10b981;
-  --ss-accent-hover: #059669;
+  --ss-bg: #060b16;
+  --ss-surface-1: #0b1324;
+  --ss-surface-2: #111c33;
+  --ss-surface-3: #172544;
+  --ss-border: #1c2b4a;
+  --ss-border-strong: #2b4270;
+  --ss-text: #f1f6ff;
+  --ss-muted: #8fa6cb;
+  --ss-accent: #2563eb;
+  --ss-accent-hover: #1d4ed8;
+  --ss-accent-bright: #3b82f6;
   --ss-live: #ef4444;
 }
 
@@ -28,6 +29,13 @@
 html,
 body {
   background-color: var(--ss-bg);
+  background-image: radial-gradient(
+    ellipse 90% 460px at 50% -80px,
+    rgba(37, 99, 235, 0.22),
+    rgba(14, 165, 233, 0.06) 45%,
+    transparent 76%
+  );
+  background-repeat: no-repeat;
   color: var(--ss-text);
   font-family: var(--font-sans);
   -webkit-font-smoothing: antialiased;
@@ -64,7 +72,7 @@ video {
   font-variant-numeric: tabular-nums;
 }
 
-/* Custom dark scrollbars */
+/* Custom sapphire dark scrollbars */
 ::-webkit-scrollbar {
   width: 6px;
   height: 6px;
@@ -75,12 +83,12 @@ video {
 }
 
 ::-webkit-scrollbar-thumb {
-  background: #283140;
+  background: #1f3154;
   border-radius: 3px;
 }
 
 ::-webkit-scrollbar-thumb:hover {
-  background: #3a465b;
+  background: #2e487a;
 }
 
 /* Clean custom range input for player sliders */
@@ -94,7 +102,7 @@ input[type="range"].ss-range {
 input[type="range"].ss-range::-webkit-slider-runnable-track {
   height: 4px;
   border-radius: 999px;
-  background: rgba(255, 255, 255, 0.2);
+  background: rgba(147, 197, 253, 0.24);
 }
 
 input[type="range"].ss-range::-webkit-slider-thumb {
@@ -103,9 +111,9 @@ input[type="range"].ss-range::-webkit-slider-thumb {
   width: 12px;
   height: 12px;
   border-radius: 999px;
-  background: var(--ss-accent);
+  background: var(--ss-accent-bright);
   margin-top: -4px;
-  border: 2px solid #090b0e;
+  border: 2px solid #060b16;
   transition: transform 0.15s ease;
 }
 
@@ -116,15 +124,15 @@ input[type="range"].ss-range:hover::-webkit-slider-thumb {
 input[type="range"].ss-range::-moz-range-track {
   height: 4px;
   border-radius: 999px;
-  background: rgba(255, 255, 255, 0.2);
+  background: rgba(147, 197, 253, 0.24);
 }
 
 input[type="range"].ss-range::-moz-range-thumb {
   width: 12px;
   height: 12px;
   border-radius: 999px;
-  background: var(--ss-accent);
-  border: 2px solid #090b0e;
+  background: var(--ss-accent-bright);
+  border: 2px solid #060b16;
 }
 
 @media (prefers-reduced-motion: reduce) {

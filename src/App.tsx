@@ -1,8 +1,13 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
+  Check,
+  Columns2,
+  Eye,
   LayoutGrid,
   List,
+  MessageSquare,
   Play,
+  Plus,
   RefreshCw,
   Search,
   Share2,
@@ -11,6 +16,7 @@ import {
 } from 'lucide-react';
 import {
   MatchItem,
+  MultiViewSlot,
   SortOption,
   SportTab,
   StatusFilter,
@@ -35,9 +41,17 @@ import {
 } from './utils/sports';
 import { fetchProtectedFeed } from './utils/streamVault';
 import { installStrictPrivacyShield } from './utils/privacyShield';
-import { installClickTouchRedirectAd } from './utils/adRedirect';
+import {
+  formatWatchCount,
+  setWatchingMatch,
+  subscribeWatchCounts,
+  WatchCountsState,
+} from './utils/watchCounter';
+import { GLOBAL_CHAT_ROOM } from './utils/liveChat';
 import { TeamLogo } from './components/TeamLogo';
 import { SportsSnapPlayer } from './components/SportsSnapPlayer';
+import { ChatRoomOption, LiveChatPanel } from './components/LiveChatPanel';
+import { MultiViewModal } from './components/MultiViewModal';
 
 const STATUS_NAV: { key: StatusFilter; label: string }[] = [
   { key: 'ALL', label: 'All Matches' },
@@ -68,8 +82,17 @@ export default function App() {
   const [viewMode, setViewMode] = useState<ViewMode>('grid');
 
   const [activeMatch, setActiveMatch] = useState<MatchItem | null>(null);
+  const [multiViewOpen, setMultiViewOpen] = useState<boolean>(false);
+  const [multiViewSlots, setMultiViewSlots] = useState<MultiViewSlot[]>([]);
+  const [multiViewAudioSlotId, setMultiViewAudioSlotId] = useState<string | null>(null);
+  const [chatRoom, setChatRoom] = useState<string>(GLOBAL_CHAT_ROOM);
   const [privacyLocked, setPrivacyLocked] = useState<boolean>(false);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
+  const [watchCounts, setWatchCounts] = useState<WatchCountsState>({
+    totalOnline: 0,
+    totalWatching: 0,
+    matches: {},
+  });
 
   const searchInputRef = useRef<HTMLInputElement>(null);
   const toastTimerRef = useRef<number | null>(null);
@@ -125,14 +148,32 @@ export default function App() {
       setPrivacyLocked(isOpen);
       if (isOpen) {
         setActiveMatch(null);
+        setMultiViewOpen(false);
       }
     });
   }, [showToast]);
 
-  // Click-triggered & touch-triggered redirect ads with 20s cooldown gap
+  // Subscribe to real-time live watch counts from server
   useEffect(() => {
-    return installClickTouchRedirectAd();
+    return subscribeWatchCounts(setWatchCounts);
   }, []);
+
+  // Report currently watched match slug to server presence tracker
+  useEffect(() => {
+    if (privacyLocked) {
+      setWatchingMatch(null);
+      return;
+    }
+    if (activeMatch) {
+      setWatchingMatch(getMatchSlug(activeMatch));
+    } else if (multiViewOpen && multiViewSlots.length > 0) {
+      const focused = multiViewSlots.find((s) => s.slotId === multiViewAudioSlotId);
+      const primary = focused?.match || multiViewSlots[0].match;
+      setWatchingMatch(getMatchSlug(primary));
+    } else {
+      setWatchingMatch(null);
+    }
+  }, [activeMatch, multiViewOpen, multiViewSlots, multiViewAudioSlotId, privacyLocked]);
 
   // '/' shortcut focuses search when player is closed
   useEffect(() => {
@@ -252,17 +293,178 @@ export default function App() {
   }, [baseMatches, sportTab, categoryFilter, sortOption]);
 
   // Featured live stream for top bar CTA (1st Cricket, 2nd Football, then Others)
-  const featuredLiveMatch = useMemo(() => {
-    const playableLive = matches.filter(
-      (m) => isLive(m) && validStreams(m).length > 0
-    );
-    if (!playableLive.length) return null;
-    return (
-      playableLive.find((m) => isCricket(m)) ||
-      playableLive.find((m) => isFootball(m)) ||
-      playableLive[0]
-    );
+  const playableLiveMatches = useMemo(() => {
+    return matches
+      .filter((m) => isLive(m) && validStreams(m).length > 0)
+      .sort(
+        (a, b) =>
+          categoryPriorityRank(a.Category) - categoryPriorityRank(b.Category)
+      );
   }, [matches]);
+
+  const featuredLiveMatch = useMemo(() => {
+    if (!playableLiveMatches.length) return null;
+    return (
+      playableLiveMatches.find((m) => isCricket(m)) ||
+      playableLiveMatches.find((m) => isFootball(m)) ||
+      playableLiveMatches[0]
+    );
+  }, [playableLiveMatches]);
+
+  const multiViewSlugs = useMemo(
+    () => new Set(multiViewSlots.map((s) => getMatchSlug(s.match))),
+    [multiViewSlots]
+  );
+
+  const makeSlot = useCallback((m: MatchItem): MultiViewSlot => {
+    return {
+      slotId: `mv_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 7)}`,
+      match: m,
+    };
+  }, []);
+
+  const handleToggleMultiViewMatch = useCallback(
+    (m: MatchItem) => {
+      if (!isLive(m) || validStreams(m).length === 0) {
+        showToast('Only live playable matches can be added to Multi-View');
+        return;
+      }
+      const slug = getMatchSlug(m);
+      setMultiViewSlots((prev) => {
+        const exists = prev.some((s) => getMatchSlug(s.match) === slug);
+        if (exists) {
+          const next = prev.filter((s) => getMatchSlug(s.match) !== slug);
+          showToast(`Removed from Multi-View (${next.length}/4)`);
+          return next;
+        }
+        if (prev.length >= 4) {
+          showToast('Multi-View supports up to 4 screens at once');
+          return prev;
+        }
+        const next = [...prev, makeSlot(m)];
+        showToast(`Added to Multi-View (${next.length}/4)`);
+        return next;
+      });
+    },
+    [makeSlot, showToast]
+  );
+
+  const handleOpenMultiView = useCallback(
+    (seedMatch?: MatchItem) => {
+      if (!playableLiveMatches.length) {
+        showToast('No live playable streams available for Multi-View');
+        return;
+      }
+      setActiveMatch(null);
+
+      setMultiViewSlots((prev) => {
+        let next = [...prev];
+        if (seedMatch && validStreams(seedMatch).length > 0) {
+          const seedSlug = getMatchSlug(seedMatch);
+          if (!next.some((s) => getMatchSlug(s.match) === seedSlug)) {
+            next = [makeSlot(seedMatch), ...next].slice(0, 4);
+          }
+        }
+        if (next.length === 0) {
+          const initial = playableLiveMatches.slice(0, 2);
+          next = initial.map((m) => makeSlot(m));
+        } else if (seedMatch && next.length === 1 && playableLiveMatches.length > 1) {
+          const second = playableLiveMatches.find(
+            (m) => getMatchSlug(m) !== getMatchSlug(next[0].match)
+          );
+          if (second) next = [...next, makeSlot(second)];
+        }
+        return next;
+      });
+
+      setMultiViewOpen(true);
+    },
+    [makeSlot, playableLiveMatches, showToast]
+  );
+
+  const handleAddMultiViewSlot = useCallback(() => {
+    if (!playableLiveMatches.length) return;
+    setMultiViewSlots((prev) => {
+      if (prev.length >= 4) return prev;
+      const used = new Set(prev.map((s) => getMatchSlug(s.match)));
+      const candidate =
+        playableLiveMatches.find((m) => !used.has(getMatchSlug(m))) ||
+        playableLiveMatches[prev.length % playableLiveMatches.length];
+      return [...prev, makeSlot(candidate)];
+    });
+  }, [makeSlot, playableLiveMatches]);
+
+  const handleRemoveMultiViewSlot = useCallback((slotId: string) => {
+    setMultiViewSlots((prev) => prev.filter((s) => s.slotId !== slotId));
+    setMultiViewAudioSlotId((cur) => (cur === slotId ? null : cur));
+  }, []);
+
+  const handleChangeMultiViewSlotMatch = useCallback(
+    (slotId: string, nextMatch: MatchItem) => {
+      setMultiViewSlots((prev) =>
+        prev.map((s) => (s.slotId === slotId ? { ...s, match: nextMatch } : s))
+      );
+    },
+    []
+  );
+
+  const handleApplyMultiViewPreset = useCallback(
+    (targetCount: number) => {
+      if (!playableLiveMatches.length) return;
+      const clamped = Math.max(1, Math.min(4, targetCount));
+      setMultiViewSlots((prev) => {
+        if (prev.length > clamped) {
+          return prev.slice(0, clamped);
+        }
+        const next = [...prev];
+        const used = new Set(next.map((s) => getMatchSlug(s.match)));
+        while (next.length < clamped) {
+          const unused = playableLiveMatches.find(
+            (m) => !used.has(getMatchSlug(m))
+          );
+          const pick =
+            unused ||
+            (next.length < playableLiveMatches.length
+              ? playableLiveMatches[next.length]
+              : null);
+          if (!pick) break;
+          used.add(getMatchSlug(pick));
+          next.push(makeSlot(pick));
+        }
+        return next;
+      });
+    },
+    [makeSlot, playableLiveMatches]
+  );
+
+  const chatRoomOptions = useMemo<ChatRoomOption[]>(() => {
+    const options: ChatRoomOption[] = [
+      { id: GLOBAL_CHAT_ROOM, label: 'All Sports Lounge' },
+    ];
+    const seen = new Set<string>([GLOBAL_CHAT_ROOM]);
+    const liveSorted = matches
+      .filter(isLive)
+      .sort(
+        (a, b) =>
+          categoryPriorityRank(a.Category) - categoryPriorityRank(b.Category)
+      );
+    for (const m of liveSorted) {
+      const slug = getMatchSlug(m);
+      if (!slug || seen.has(slug)) continue;
+      seen.add(slug);
+      options.push({
+        id: slug,
+        label: m.event_name || eventName(m),
+        isLive: true,
+      });
+    }
+    return options;
+  }, [matches]);
+
+  const activeChatRoomLabel = useMemo(() => {
+    const found = chatRoomOptions.find((r) => r.id === chatRoom);
+    return found ? found.label : 'All Sports Lounge';
+  }, [chatRoomOptions, chatRoom]);
 
   const handleOpenMatch = useCallback(
     (m: MatchItem) => {
@@ -355,9 +557,9 @@ export default function App() {
           : 'All Sports';
 
   return (
-    <div className="min-h-screen flex flex-col bg-[#090b0e] text-[#f3f5f8]">
+    <div className="min-h-screen flex flex-col bg-transparent text-[#f1f6ff]">
       {/* Top Bar Contract: Zone 1 Brand — Zone 2 4 Nav Links — Zone 3 1 Primary CTA */}
-      <header className="sticky top-0 z-30 bg-[#090b0e]/95 backdrop-blur-md border-b border-[#202733]">
+      <header className="sticky top-0 z-30 bg-[#060b16]/90 backdrop-blur-xl border-b border-[#1c2b4a]">
         <div className="max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-8">
           {/* Zone 1: Brand Logo */}
           <a
@@ -367,7 +569,7 @@ export default function App() {
               resetFilters();
               window.scrollTo({ top: 0, behavior: 'smooth' });
             }}
-            className="inline-flex items-center gap-2.5 whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-[#10b981] rounded"
+            className="inline-flex items-center gap-2.5 whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-[#3b82f6] rounded"
             aria-label="Sports Snap Home"
           >
             <img
@@ -385,7 +587,7 @@ export default function App() {
               style={{ display: 'none' }}
               className="items-center gap-2.5"
             >
-              <span className="inline-flex h-8 w-8 items-center justify-center rounded-lg bg-[#10b981] text-[#090b0e]">
+              <span className="inline-flex h-8 w-8 items-center justify-center rounded-lg bg-[#2563eb] text-white shadow-[0_0_16px_rgba(37,99,235,0.45)]">
                 <svg
                   viewBox="0 0 24 24"
                   className="w-4 h-4 fill-current"
@@ -415,12 +617,12 @@ export default function App() {
                   className={`relative py-5 text-sm font-medium whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
                     active
                       ? 'text-white'
-                      : 'text-[#8e9aaf] hover:text-[#e2e8f0]'
+                      : 'text-[#8fa6cb] hover:text-[#e2ecff]'
                   }`}
                 >
                   {item.label}
                   {active && (
-                    <span className="absolute inset-x-0 bottom-0 h-0.5 bg-[#10b981]" />
+                    <span className="absolute inset-x-0 bottom-0 h-0.5 bg-[#3b82f6] shadow-[0_0_12px_rgba(59,130,246,0.75)]" />
                   )}
                 </button>
               );
@@ -433,7 +635,7 @@ export default function App() {
               <button
                 type="button"
                 onClick={() => handleOpenMatch(featuredLiveMatch)}
-                className="px-4 py-2 rounded-lg bg-[#10b981] hover:bg-[#059669] text-[#090b0e] text-sm font-semibold inline-flex items-center gap-2 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                className="px-4 py-2 rounded-lg bg-gradient-to-r from-[#2563eb] to-[#1d4ed8] hover:from-[#3b82f6] hover:to-[#2563eb] text-white text-sm font-semibold inline-flex items-center gap-2 shadow-[0_4px_18px_-2px_rgba(37,99,235,0.55)] transition-all whitespace-nowrap shrink-0 cursor-pointer"
               >
                 <Play className="w-3.5 h-3.5 fill-current" />
                 <span>Watch Live</span>
@@ -442,7 +644,7 @@ export default function App() {
               <button
                 type="button"
                 onClick={loadData}
-                className="px-4 py-2 rounded-lg border border-[#2a3342] bg-[#161b24] hover:bg-[#1e2531] text-white text-sm font-semibold inline-flex items-center gap-2 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                className="px-4 py-2 rounded-lg border border-[#22355a] bg-[#0f1a30] hover:bg-[#172544] text-white text-sm font-semibold inline-flex items-center gap-2 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
               >
                 <RefreshCw
                   className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`}
@@ -455,7 +657,7 @@ export default function App() {
       </header>
 
       {/* Mobile Compact Status Filter Strip (visible below md) */}
-      <div className="md:hidden border-b border-[#202733] bg-[#0e1218] px-4 py-2 flex items-center gap-2 overflow-x-auto">
+      <div className="md:hidden border-b border-[#1c2b4a] bg-[#091121] px-4 py-2 flex items-center gap-2 overflow-x-auto">
         {STATUS_NAV.map((item) => {
           const active = statusFilter === item.key;
           return (
@@ -465,8 +667,8 @@ export default function App() {
               onClick={() => setStatusFilter(item.key)}
               className={`px-3 py-1.5 rounded-md text-xs font-semibold whitespace-nowrap shrink-0 transition-colors ${
                 active
-                  ? 'bg-[#10b981] text-[#090b0e]'
-                  : 'bg-[#161b24] text-[#94a0b4]'
+                  ? 'bg-[#2563eb] text-white shadow-sm'
+                  : 'bg-[#111c33] text-[#8fa6cb]'
               }`}
             >
               {item.label}
@@ -485,7 +687,7 @@ export default function App() {
               Search teams, leagues, or channels
             </label>
             <div className="relative">
-              <Search className="w-4 h-4 text-[#64748b] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+              <Search className="w-4 h-4 text-[#60779e] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
               <input
                 ref={searchInputRef}
                 id="match-search"
@@ -493,14 +695,14 @@ export default function App() {
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
                 placeholder="Search teams, leagues… ( / )"
-                className="w-full h-11 pl-10 pr-9 rounded-lg bg-[#12161e] border border-[#242b38] text-sm text-white placeholder-[#64748b] focus:outline-none focus:border-[#10b981] transition-colors"
+                className="w-full h-11 pl-10 pr-9 rounded-lg bg-[#0b1324] border border-[#1c2b4a] text-sm text-white placeholder-[#60779e] focus:outline-none focus:border-[#3b82f6] transition-colors"
               />
               {searchQuery && (
                 <button
                   type="button"
                   onClick={() => setSearchQuery('')}
                   aria-label="Clear search"
-                  className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[#8e9aaf] hover:text-white p-1"
+                  className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[#8fa6cb] hover:text-white p-1"
                 >
                   <X className="w-3.5 h-3.5" />
                 </button>
@@ -510,7 +712,7 @@ export default function App() {
 
           {/* Sports Directory */}
           <div>
-            <div className="text-xs font-semibold text-[#8e9aaf] mb-2.5 px-1">
+            <div className="text-xs font-semibold text-[#8fa6cb] mb-2.5 px-1">
               Sports Directory
             </div>
             <div className="flex lg:flex-col gap-1.5 overflow-x-auto lg:overflow-visible pb-2 lg:pb-0">
@@ -519,12 +721,12 @@ export default function App() {
                 onClick={() => handleSelectDirectoryCategory('ALL')}
                 className={`flex items-center justify-between gap-3 px-3 py-2 rounded-lg text-sm font-medium whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
                   sportTab === 'ALL' && categoryFilter === 'ALL'
-                    ? 'bg-[#1a212d] text-white border border-[#2e384b]'
-                    : 'text-[#94a0b4] hover:text-white hover:bg-[#131822] border border-transparent'
+                    ? 'bg-[#132242] text-white border border-[#2b467a]'
+                    : 'text-[#8fa6cb] hover:text-white hover:bg-[#0e182e] border border-transparent'
                 }`}
               >
                 <span>All Sports</span>
-                <span className="font-mono text-xs tabular-nums text-[#8e9aaf]">
+                <span className="font-mono text-xs tabular-nums text-[#8fa6cb]">
                   {matches.length}
                 </span>
               </button>
@@ -544,8 +746,8 @@ export default function App() {
                     onClick={() => handleSelectDirectoryCategory(cat.name)}
                     className={`flex items-center justify-between gap-3 px-3 py-2 rounded-lg text-sm font-medium whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
                       active
-                        ? 'bg-[#1a212d] text-white border border-[#2e384b]'
-                        : 'text-[#94a0b4] hover:text-white hover:bg-[#131822] border border-transparent'
+                        ? 'bg-[#132242] text-white border border-[#2b467a]'
+                        : 'text-[#8fa6cb] hover:text-white hover:bg-[#0e182e] border border-transparent'
                     }`}
                   >
                     <span className="truncate">{cat.name}</span>
@@ -553,7 +755,7 @@ export default function App() {
                       {cat.live > 0 && (
                         <span className="text-[#f87171]">{cat.live} live</span>
                       )}
-                      <span className="text-[#64748b]">{cat.total}</span>
+                      <span className="text-[#60779e]">{cat.total}</span>
                     </span>
                   </button>
                 );
@@ -562,15 +764,15 @@ export default function App() {
           </div>
 
           {/* Sort & View Controls */}
-          <div className="pt-4 border-t border-[#1e2430] space-y-3">
+          <div className="pt-4 border-t border-[#182644] space-y-3">
             <div className="flex items-center justify-between gap-2">
               <label
                 htmlFor="sort-select"
-                className="text-xs font-semibold text-[#8e9aaf]"
+                className="text-xs font-semibold text-[#8fa6cb]"
               >
                 Sort Order
               </label>
-              <div className="inline-flex rounded-lg bg-[#12161e] border border-[#242b38] p-0.5">
+              <div className="inline-flex rounded-lg bg-[#0b1324] border border-[#1c2b4a] p-0.5">
                 <button
                   type="button"
                   onClick={() => setViewMode('grid')}
@@ -578,8 +780,8 @@ export default function App() {
                   title="Grid view"
                   className={`p-1.5 rounded-md transition-colors ${
                     viewMode === 'grid'
-                      ? 'bg-[#202735] text-white'
-                      : 'text-[#64748b] hover:text-white'
+                      ? 'bg-[#172544] text-white'
+                      : 'text-[#60779e] hover:text-white'
                   }`}
                 >
                   <LayoutGrid className="w-3.5 h-3.5" />
@@ -591,8 +793,8 @@ export default function App() {
                   title="Compact list view"
                   className={`p-1.5 rounded-md transition-colors ${
                     viewMode === 'list'
-                      ? 'bg-[#202735] text-white'
-                      : 'text-[#64748b] hover:text-white'
+                      ? 'bg-[#172544] text-white'
+                      : 'text-[#60779e] hover:text-white'
                   }`}
                 >
                   <List className="w-3.5 h-3.5" />
@@ -603,54 +805,63 @@ export default function App() {
               id="sort-select"
               value={sortOption}
               onChange={(e) => setSortOption(e.target.value as SortOption)}
-              className="w-full h-10 px-3 rounded-lg bg-[#12161e] border border-[#242b38] text-sm text-white focus:outline-none focus:border-[#10b981] cursor-pointer"
+              className="w-full h-10 px-3 rounded-lg bg-[#0b1324] border border-[#1c2b4a] text-sm text-white focus:outline-none focus:border-[#3b82f6] cursor-pointer"
             >
-              <option value="default">Recommended order</option>
-              <option value="live">Live matches first</option>
-              <option value="name">Alphabetical (A–Z)</option>
+              <option value="default" className="bg-[#0b1324]">Recommended order</option>
+              <option value="live" className="bg-[#0b1324]">Live matches first</option>
+              <option value="name" className="bg-[#0b1324]">Alphabetical (A–Z)</option>
             </select>
           </div>
 
           {/* Unboxed Tabular Summary */}
-          <div className="pt-4 border-t border-[#1e2430] space-y-2.5">
-            <div className="flex items-center justify-between text-xs font-semibold text-[#8e9aaf]">
+          <div className="pt-4 border-t border-[#182644] space-y-2.5">
+            <div className="flex items-center justify-between text-xs font-semibold text-[#8fa6cb]">
               <span>Feed Summary</span>
               <button
                 type="button"
                 onClick={loadData}
-                className="text-[#10b981] hover:underline font-medium cursor-pointer"
+                className="text-[#60a5fa] hover:underline font-medium cursor-pointer"
               >
                 Sync
               </button>
             </div>
-            <dl className="divide-y divide-[#1a202c] text-xs">
+            <dl className="divide-y divide-[#15213b] text-xs">
               <div className="py-2 flex justify-between">
-                <dt className="text-[#8e9aaf]">Total Fixtures</dt>
+                <dt className="text-[#8fa6cb]">Total Fixtures</dt>
                 <dd className="font-mono tabular-nums text-white font-semibold">
                   {loading ? '—' : summary.total}
                 </dd>
               </div>
               <div className="py-2 flex justify-between">
-                <dt className="text-[#8e9aaf]">Live Broadcasts</dt>
+                <dt className="text-[#8fa6cb]">Live Broadcasts</dt>
                 <dd className="font-mono tabular-nums text-[#f87171] font-semibold">
                   {loading ? '—' : summary.live}
                 </dd>
               </div>
               <div className="py-2 flex justify-between">
-                <dt className="text-[#8e9aaf]">Upcoming</dt>
+                <dt className="text-[#8fa6cb]">Upcoming</dt>
                 <dd className="font-mono tabular-nums text-white font-semibold">
                   {loading ? '—' : summary.upcoming}
                 </dd>
               </div>
               <div className="py-2 flex justify-between">
-                <dt className="text-[#8e9aaf]">Playable Channels</dt>
-                <dd className="font-mono tabular-nums text-[#10b981] font-semibold">
+                <dt className="text-[#8fa6cb]">Playable Channels</dt>
+                <dd className="font-mono tabular-nums text-[#60a5fa] font-semibold">
                   {loading ? '—' : summary.channels}
+                </dd>
+              </div>
+              <div className="py-2 flex justify-between">
+                <dt className="text-[#8fa6cb]">Live Watchers</dt>
+                <dd
+                  data-total-watching
+                  className="font-mono tabular-nums text-[#38bdf8] font-semibold"
+                >
+                  {formatWatchCount(watchCounts.totalWatching)}
                 </dd>
               </div>
             </dl>
             {lastUpdated && (
-              <p className="text-[11px] text-[#64748b] pt-1">
+              <p className="text-[11px] text-[#60779e] pt-1">
                 Updated {lastUpdated}
               </p>
             )}
@@ -663,7 +874,7 @@ export default function App() {
           <div
             role="tablist"
             aria-label="Sport category tabs"
-            className="grid grid-cols-3 gap-2 p-1.5 rounded-xl bg-[#10141b] border border-[#222936]"
+            className="grid grid-cols-3 gap-2 p-1.5 rounded-xl bg-[#0b1324] border border-[#1c2b4a]"
           >
             {SPORT_TABS.map((tab) => {
               const active = sportTab === tab.key;
@@ -677,8 +888,8 @@ export default function App() {
                   onClick={() => handleSelectSportTab(tab.key)}
                   className={`flex items-center justify-between gap-2 px-3.5 sm:px-5 py-3 rounded-lg text-sm font-semibold transition-all cursor-pointer whitespace-nowrap ${
                     active
-                      ? 'bg-[#10b981] text-[#090b0e] shadow-sm'
-                      : 'text-[#94a0b4] hover:text-white hover:bg-[#161c27]'
+                      ? 'bg-gradient-to-b from-[#3b82f6] to-[#2563eb] text-white shadow-[0_6px_20px_-4px_rgba(37,99,235,0.6)]'
+                      : 'text-[#8fa6cb] hover:text-white hover:bg-[#111c33]'
                   }`}
                 >
                   <span className="font-display text-base sm:text-lg font-bold tracking-tight">
@@ -686,18 +897,18 @@ export default function App() {
                   </span>
                   <span
                     className={`flex items-center gap-2 font-mono text-xs tabular-nums ${
-                      active ? 'text-[#090b0e]/85' : 'text-[#64748b]'
+                      active ? 'text-white/90' : 'text-[#60779e]'
                     }`}
                   >
                     {stats.live > 0 && (
                       <span
                         className={`inline-flex items-center gap-1 font-semibold ${
-                          active ? 'text-[#090b0e]' : 'text-[#f87171]'
+                          active ? 'text-white' : 'text-[#f87171]'
                         }`}
                       >
                         <span
                           className={`w-1.5 h-1.5 rounded-full ${
-                            active ? 'bg-[#090b0e]' : 'bg-[#ef4444]'
+                            active ? 'bg-white' : 'bg-[#ef4444]'
                           }`}
                         />
                         {stats.live}
@@ -711,7 +922,7 @@ export default function App() {
           </div>
 
           {/* Section Header */}
-          <div className="flex flex-wrap items-baseline justify-between gap-4 border-b border-[#1e2430] pb-3">
+          <div className="flex flex-wrap items-baseline justify-between gap-4 border-b border-[#182644] pb-3">
             <div>
               <h2 className="font-display text-2xl sm:text-3xl font-bold tracking-tight text-white">
                 {statusFilter === 'LIVE'
@@ -723,12 +934,12 @@ export default function App() {
                       : 'All Fixtures'}
                 {` · ${activeTabLabel}`}
               </h2>
-              <p className="text-sm text-[#8e9aaf] mt-0.5">
+              <p className="text-sm text-[#8fa6cb] mt-0.5">
                 Select any live fixture to open the Sports Snap player and controls panel.
               </p>
             </div>
 
-            <div className="flex items-center gap-3 text-xs font-mono tabular-nums text-[#8e9aaf]">
+            <div className="flex items-center gap-3 text-xs font-mono tabular-nums text-[#8fa6cb]">
               <span>
                 {filteredMatches.length} fixture
                 {filteredMatches.length === 1 ? '' : 's'}
@@ -737,11 +948,24 @@ export default function App() {
                 <button
                   type="button"
                   onClick={resetFilters}
-                  className="text-[#10b981] hover:underline font-sans font-medium cursor-pointer"
+                  className="text-[#60a5fa] hover:underline font-sans font-medium cursor-pointer"
                 >
                   Reset filters
                 </button>
               )}
+              <button
+                type="button"
+                onClick={() => handleOpenMultiView()}
+                data-open-multiview
+                disabled={playableLiveMatches.length === 0}
+                className="h-8 px-3 rounded-lg border border-[#22355a] bg-[#0f1a30] hover:border-[#3b82f6]/70 hover:bg-[#14223e] hover:text-white disabled:opacity-45 text-[#dbeafe] font-sans text-xs font-semibold inline-flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+              >
+                <Columns2 className="w-3.5 h-3.5 text-[#60a5fa]" />
+                <span>
+                  Multi-View
+                  {multiViewSlots.length > 0 ? ` (${multiViewSlots.length}/4)` : ''}
+                </span>
+              </button>
             </div>
           </div>
 
@@ -751,17 +975,17 @@ export default function App() {
               {Array.from({ length: 6 }).map((_, idx) => (
                 <div
                   key={idx}
-                  className="h-52 rounded-xl border border-[#1f2633] bg-[#11151d] animate-pulse p-5 flex flex-col justify-between"
+                  className="h-52 rounded-xl border border-[#1a2845] bg-[#0b1324] animate-pulse p-5 flex flex-col justify-between"
                 >
-                  <div className="h-3 w-32 bg-[#1c2330] rounded" />
+                  <div className="h-3 w-32 bg-[#162340] rounded" />
                   <div className="flex items-center justify-between gap-4">
-                    <div className="w-11 h-11 rounded-full bg-[#1c2330]" />
-                    <div className="w-8 h-3 bg-[#1c2330] rounded" />
-                    <div className="w-11 h-11 rounded-full bg-[#1c2330]" />
+                    <div className="w-11 h-11 rounded-full bg-[#162340]" />
+                    <div className="w-8 h-3 bg-[#162340] rounded" />
+                    <div className="w-11 h-11 rounded-full bg-[#162340]" />
                   </div>
                   <div className="space-y-2">
-                    <div className="h-4 w-3/4 bg-[#1c2330] rounded" />
-                    <div className="h-3 w-1/2 bg-[#1c2330] rounded" />
+                    <div className="h-4 w-3/4 bg-[#162340] rounded" />
+                    <div className="h-3 w-1/2 bg-[#162340] rounded" />
                   </div>
                 </div>
               ))}
@@ -770,15 +994,15 @@ export default function App() {
 
           {/* Error State */}
           {!loading && error && (
-            <div className="rounded-xl border border-[#2a3241] bg-[#11151d] p-10 text-center space-y-3">
+            <div className="rounded-xl border border-[#1c2b4a] bg-[#0b1324] p-10 text-center space-y-3">
               <h3 className="font-display text-xl font-bold text-white">
                 Unable to reach sports data feed
               </h3>
-              <p className="text-sm text-[#8e9aaf] max-w-md mx-auto">{error}</p>
+              <p className="text-sm text-[#8fa6cb] max-w-md mx-auto">{error}</p>
               <button
                 type="button"
                 onClick={loadData}
-                className="mt-2 px-5 py-2.5 rounded-lg bg-[#10b981] hover:bg-[#059669] text-[#090b0e] text-sm font-semibold transition-colors cursor-pointer"
+                className="mt-2 px-5 py-2.5 rounded-lg bg-[#2563eb] hover:bg-[#1d4ed8] text-white text-sm font-semibold transition-colors cursor-pointer"
               >
                 Try Again
               </button>
@@ -787,18 +1011,18 @@ export default function App() {
 
           {/* Empty State */}
           {!loading && !error && filteredMatches.length === 0 && (
-            <div className="rounded-xl border border-dashed border-[#273040] bg-[#0e1218] p-12 text-center space-y-3">
+            <div className="rounded-xl border border-dashed border-[#22355a] bg-[#0a1222] p-12 text-center space-y-3">
               <h3 className="font-display text-xl font-bold text-white">
                 No matching fixtures
               </h3>
-              <p className="text-sm text-[#8e9aaf] max-w-md mx-auto">
+              <p className="text-sm text-[#8fa6cb] max-w-md mx-auto">
                 Adjust your search keywords, sport category, or status filter to see available matches.
               </p>
               {hasActiveFilters && (
                 <button
                   type="button"
                   onClick={resetFilters}
-                  className="mt-2 px-4 py-2 rounded-lg border border-[#2c3545] bg-[#161b24] hover:bg-[#1e2531] text-white text-sm font-medium transition-colors cursor-pointer"
+                  className="mt-2 px-4 py-2 rounded-lg border border-[#243963] bg-[#111c33] hover:bg-[#172544] text-white text-sm font-medium transition-colors cursor-pointer"
                 >
                   Clear All Filters
                 </button>
@@ -817,8 +1041,11 @@ export default function App() {
                       count={cricketRows.length}
                       matches={cricketRows}
                       viewMode={viewMode}
+                      watchMap={watchCounts.matches}
+                      multiViewSlugs={multiViewSlugs}
                       onSelect={handleOpenMatch}
                       onShare={handleShareMatch}
+                      onToggleMulti={handleToggleMultiViewMatch}
                     />
                   )}
                   {footballRows.length > 0 && (
@@ -827,8 +1054,11 @@ export default function App() {
                       count={footballRows.length}
                       matches={footballRows}
                       viewMode={viewMode}
+                      watchMap={watchCounts.matches}
+                      multiViewSlugs={multiViewSlugs}
                       onSelect={handleOpenMatch}
                       onShare={handleShareMatch}
+                      onToggleMulti={handleToggleMultiViewMatch}
                     />
                   )}
                   {otherRows.length > 0 && (
@@ -837,8 +1067,11 @@ export default function App() {
                       count={otherRows.length}
                       matches={otherRows}
                       viewMode={viewMode}
+                      watchMap={watchCounts.matches}
+                      multiViewSlugs={multiViewSlugs}
                       onSelect={handleOpenMatch}
                       onShare={handleShareMatch}
+                      onToggleMulti={handleToggleMultiViewMatch}
                     />
                   )}
                 </>
@@ -848,19 +1081,52 @@ export default function App() {
                   count={filteredMatches.length}
                   matches={filteredMatches}
                   viewMode={viewMode}
+                  watchMap={watchCounts.matches}
+                  multiViewSlugs={multiViewSlugs}
                   onSelect={handleOpenMatch}
                   onShare={handleShareMatch}
+                  onToggleMulti={handleToggleMultiViewMatch}
                   hideHeader
                 />
               )}
             </div>
           )}
+
+          {/* Real-Time Live Chat Section */}
+          <section
+            id="liveChatSection"
+            aria-label="Live Fan Chat"
+            className="mt-10 pt-8 border-t border-[#182644] space-y-3"
+          >
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <h2 className="font-display text-xl sm:text-2xl font-bold tracking-tight text-white inline-flex items-center gap-2">
+                  <MessageSquare className="w-5 h-5 text-[#60a5fa]" />
+                  <span>Live Fan Chat</span>
+                </h2>
+                <p className="text-xs sm:text-sm text-[#8fa6cb] mt-0.5">
+                  Chat in real time in the sports lounge or jump into any live match room.
+                </p>
+              </div>
+              <span className="text-xs font-mono text-[#60a5fa]">
+                {formatWatchCount(watchCounts.totalOnline)} online
+              </span>
+            </div>
+
+            <LiveChatPanel
+              room={chatRoom}
+              roomLabel={activeChatRoomLabel}
+              availableRooms={chatRoomOptions}
+              onRoomChange={setChatRoom}
+              onNotify={showToast}
+            />
+          </section>
         </main>
       </div>
 
       {/* Minimalist Footer */}
-      <footer className="border-t border-[#1c222d] mt-12">
-        <div className="max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-8 py-6 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-[#64748b]">
+      <footer className="border-t border-[#182644] mt-12">
+        <div className="max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-8 py-6 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-[#60779e]">
           <div className="flex items-center gap-2.5">
             <img
               src={BRAND_LOGO_URL}
@@ -873,7 +1139,7 @@ export default function App() {
               }}
               className="h-6 w-auto object-contain opacity-90"
             />
-            <span style={{ display: 'none' }} className="font-semibold text-[#94a0b4]">
+            <span style={{ display: 'none' }} className="font-semibold text-[#8fa6cb]">
               Sports Snap
             </span>
           </div>
@@ -885,7 +1151,33 @@ export default function App() {
       {!privacyLocked && (
         <SportsSnapPlayer
           match={activeMatch}
+          watchingCount={
+            activeMatch ? watchCounts.matches[getMatchSlug(activeMatch)] || 0 : 0
+          }
           onClose={() => setActiveMatch(null)}
+          onOpenMultiView={(m) => handleOpenMultiView(m)}
+          onNotify={showToast}
+        />
+      )}
+
+      {/* Multi-View Control Room Modal */}
+      {!privacyLocked && (
+        <MultiViewModal
+          open={multiViewOpen}
+          slots={multiViewSlots}
+          playableLiveMatches={playableLiveMatches}
+          watchMap={watchCounts.matches}
+          focusedSlotId={multiViewAudioSlotId}
+          onFocusSlotAudio={setMultiViewAudioSlotId}
+          onChangeSlotMatch={handleChangeMultiViewSlotMatch}
+          onAddSlot={handleAddMultiViewSlot}
+          onRemoveSlot={handleRemoveMultiViewSlot}
+          onApplyPresetCount={handleApplyMultiViewPreset}
+          onExpandMatch={(m) => {
+            setMultiViewOpen(false);
+            setActiveMatch(m);
+          }}
+          onClose={() => setMultiViewOpen(false)}
           onNotify={showToast}
         />
       )}
@@ -895,14 +1187,14 @@ export default function App() {
         <div
           role="alertdialog"
           aria-modal="true"
-          className="fixed inset-0 z-[100] bg-[#090b0e]/98 backdrop-blur-lg flex items-center justify-center p-6 text-center"
+          className="fixed inset-0 z-[100] bg-[#060b16]/98 backdrop-blur-lg flex items-center justify-center p-6 text-center"
         >
-          <div className="max-w-md rounded-xl border border-[#2a3342] bg-[#10141b] p-8 space-y-4 shadow-2xl">
-            <ShieldAlert className="w-11 h-11 text-[#10b981] mx-auto" />
+          <div className="max-w-md rounded-xl border border-[#22355a] bg-[#0b1324] p-8 space-y-4 shadow-2xl">
+            <ShieldAlert className="w-11 h-11 text-[#3b82f6] mx-auto" />
             <h2 className="font-display text-2xl font-bold text-white tracking-tight">
               Protected Stream Notice
             </h2>
-            <p className="text-sm text-[#8e9aaf] leading-relaxed">
+            <p className="text-sm text-[#8fa6cb] leading-relaxed">
               Developer tools and source inspection are restricted on Sports Snap.
               Close developer tools to resume watching live fixtures.
             </p>
@@ -914,7 +1206,7 @@ export default function App() {
       {toastMessage && (
         <div
           role="status"
-          className="fixed bottom-5 left-1/2 -translate-x-1/2 z-[60] px-4 py-2.5 rounded-lg bg-[#181e28] border border-[#2d3646] text-sm font-medium text-white shadow-xl"
+          className="fixed bottom-5 left-1/2 -translate-x-1/2 z-[60] px-4 py-2.5 rounded-lg bg-[#111c33] border border-[#263c68] text-sm font-medium text-white shadow-xl"
         >
           {toastMessage}
         </div>
@@ -928,8 +1220,11 @@ interface MatchGroupProps {
   count: number;
   matches: MatchItem[];
   viewMode: ViewMode;
+  watchMap: Record<string, number>;
+  multiViewSlugs: Set<string>;
   onSelect: (m: MatchItem) => void;
   onShare: (m: MatchItem) => void;
+  onToggleMulti: (m: MatchItem) => void;
   hideHeader?: boolean;
 }
 
@@ -938,8 +1233,11 @@ const MatchGroup: React.FC<MatchGroupProps> = ({
   count,
   matches,
   viewMode,
+  watchMap,
+  multiViewSlugs,
   onSelect,
   onShare,
+  onToggleMulti,
   hideHeader = false,
 }) => {
   return (
@@ -949,10 +1247,10 @@ const MatchGroup: React.FC<MatchGroupProps> = ({
           <h3 className="font-display text-xl font-bold text-white tracking-tight">
             {title}
           </h3>
-          <span className="text-xs font-mono tabular-nums text-[#64748b]">
+          <span className="text-xs font-mono tabular-nums text-[#60779e]">
             {count}
           </span>
-          <div className="h-px flex-1 bg-[#1e2430]" />
+          <div className="h-px flex-1 bg-[#182644]" />
         </div>
       )}
 
@@ -962,19 +1260,25 @@ const MatchGroup: React.FC<MatchGroupProps> = ({
             <MatchCard
               key={`${m.event_name || 'match'}-${idx}`}
               match={m}
+              watching={watchMap[getMatchSlug(m)] || 0}
+              inMultiView={multiViewSlugs.has(getMatchSlug(m))}
               onSelect={onSelect}
               onShare={onShare}
+              onToggleMulti={onToggleMulti}
             />
           ))}
         </div>
       ) : (
-        <div className="rounded-xl border border-[#222936] bg-[#11151d] divide-y divide-[#1c222d] overflow-hidden">
+        <div className="rounded-xl border border-[#1c2b4a] bg-[#0b1324] divide-y divide-[#15213b] overflow-hidden">
           {matches.map((m, idx) => (
             <MatchListRow
               key={`${m.event_name || 'row'}-${idx}`}
               match={m}
+              watching={watchMap[getMatchSlug(m)] || 0}
+              inMultiView={multiViewSlugs.has(getMatchSlug(m))}
               onSelect={onSelect}
               onShare={onShare}
+              onToggleMulti={onToggleMulti}
             />
           ))}
         </div>
@@ -985,9 +1289,12 @@ const MatchGroup: React.FC<MatchGroupProps> = ({
 
 const MatchCard: React.FC<{
   match: MatchItem;
+  watching: number;
+  inMultiView: boolean;
   onSelect: (m: MatchItem) => void;
   onShare: (m: MatchItem) => void;
-}> = ({ match, onSelect, onShare }) => {
+  onToggleMulti: (m: MatchItem) => void;
+}> = ({ match, watching, inMultiView, onSelect, onShare, onToggleMulti }) => {
   const status = matchStatus(match);
   const live = status === 'LIVE';
   const streams = live ? validStreams(match) : [];
@@ -995,33 +1302,47 @@ const MatchCard: React.FC<{
   const info = match.eventInfo || {};
   const a = teamA(match);
   const b = teamB(match);
+  const slug = getMatchSlug(match);
 
   return (
     <article
       onClick={() => onSelect(match)}
-      className={`group rounded-xl border border-[#222936] bg-[#11151d] p-5 flex flex-col justify-between gap-4 transition-all duration-150 ${
+      className={`group rounded-xl border border-[#1c2b4a] bg-[#0b1324] p-5 flex flex-col justify-between gap-4 transition-all duration-150 ${
         playable
-          ? 'cursor-pointer hover:border-[#364257] hover:bg-[#151a24] hover:-translate-y-0.5'
+          ? 'cursor-pointer hover:border-[#3b82f6]/65 hover:bg-[#0f1a30] hover:-translate-y-0.5 hover:shadow-[0_14px_30px_-14px_rgba(37,99,235,0.45)]'
           : 'opacity-80 cursor-default'
       }`}
     >
       {/* Top 1-line unboxed metadata kicker (Zero-Pill Rule) */}
       <div className="flex items-center justify-between gap-2 text-xs">
-        <div className="flex items-center gap-2 min-w-0 text-[#8e9aaf]">
+        <div className="flex items-center gap-2 min-w-0 text-[#8fa6cb]">
           {live ? (
             <span className="inline-flex items-center gap-1.5 font-semibold text-[#f87171] shrink-0">
               <span className="w-1.5 h-1.5 rounded-full bg-[#ef4444]" />
               LIVE
             </span>
           ) : (
-            <span className="font-medium text-[#94a0b4] shrink-0">
+            <span className="font-medium text-[#8fa6cb] shrink-0">
               {status === 'UPCOMING' ? 'Upcoming' : 'Ended'}
             </span>
           )}
           <span aria-hidden="true">·</span>
           <span className="truncate">{match.Category || 'Sports'}</span>
+          {(live || watching > 0) && (
+            <>
+              <span aria-hidden="true">·</span>
+              <span
+                data-watch-slug={slug}
+                className="inline-flex items-center gap-1 font-mono tabular-nums text-[11px] text-[#60a5fa] shrink-0"
+                title="Live Watchers"
+              >
+                <Eye className="w-3 h-3" />
+                <span>{formatWatchCount(watching)}</span>
+              </span>
+            </>
+          )}
         </div>
-        <span className="font-mono tabular-nums text-[11px] text-[#64748b] shrink-0">
+        <span className="font-mono tabular-nums text-[11px] text-[#60779e] shrink-0">
           {timeText(match)}
         </span>
       </div>
@@ -1037,13 +1358,13 @@ const MatchCard: React.FC<{
           />
           <span
             title={a}
-            className="text-xs font-semibold text-[#e2e8f0] text-center truncate w-full"
+            className="text-xs font-semibold text-[#e2ecff] text-center truncate w-full"
           >
             {a}
           </span>
         </div>
 
-        <span className="font-mono text-[11px] font-semibold text-[#64748b] px-1">
+        <span className="font-mono text-[11px] font-semibold text-[#60779e] px-1">
           VS
         </span>
 
@@ -1056,7 +1377,7 @@ const MatchCard: React.FC<{
           />
           <span
             title={b || eventName(match)}
-            className="text-xs font-semibold text-[#e2e8f0] text-center truncate w-full"
+            className="text-xs font-semibold text-[#e2ecff] text-center truncate w-full"
           >
             {b || '—'}
           </span>
@@ -1064,28 +1385,52 @@ const MatchCard: React.FC<{
       </div>
 
       {/* Event Title & Action Footer */}
-      <div className="pt-3 border-t border-[#1b212c] flex items-end justify-between gap-3">
+      <div className="pt-3 border-t border-[#162340] flex items-end justify-between gap-3">
         <div className="min-w-0">
           <h4 className="text-sm font-semibold text-white truncate">
             {match.event_name || eventName(match)}
           </h4>
-          <p className="text-xs text-[#8e9aaf] truncate mt-0.5">
+          <p className="text-xs text-[#8fa6cb] truncate mt-0.5">
             {eventName(match)}
           </p>
         </div>
 
-        <div className="flex items-center gap-2 shrink-0">
+        <div className="flex items-center gap-1.5 shrink-0">
           {playable ? (
-            <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#10b981] group-hover:text-[#34d399] whitespace-nowrap">
+            <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#60a5fa] group-hover:text-[#93c5fd] whitespace-nowrap mr-1">
               <Play className="w-3 h-3 fill-current" />
               <span>
                 {streams.length} server{streams.length === 1 ? '' : 's'}
               </span>
             </span>
           ) : (
-            <span className="text-[11px] font-mono text-[#64748b] whitespace-nowrap">
+            <span className="text-[11px] font-mono text-[#60779e] whitespace-nowrap">
               {live ? 'No feed' : status === 'UPCOMING' ? 'Scheduled' : 'Closed'}
             </span>
+          )}
+          {playable && (
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                onToggleMulti(match);
+              }}
+              data-toggle-multiview={slug}
+              title={inMultiView ? 'Remove from Multi-View' : 'Add to Multi-View'}
+              aria-label={inMultiView ? 'Remove from Multi-View' : 'Add to Multi-View'}
+              className={`h-7 px-2 rounded-md border text-[11px] font-semibold inline-flex items-center gap-1 transition-colors whitespace-nowrap cursor-pointer ${
+                inMultiView
+                  ? 'border-[#3b82f6]/70 bg-[#2563eb]/20 text-[#93c5fd]'
+                  : 'border-[#22355a] bg-[#111c33] hover:border-[#3b82f6]/60 hover:text-white text-[#8fa6cb]'
+              }`}
+            >
+              {inMultiView ? (
+                <Check className="w-3 h-3" />
+              ) : (
+                <Plus className="w-3 h-3" />
+              )}
+              <span>Multi</span>
+            </button>
           )}
           <button
             type="button"
@@ -1095,7 +1440,7 @@ const MatchCard: React.FC<{
             }}
             title="Share match"
             aria-label={`Share ${match.event_name || eventName(match)}`}
-            className="h-7 w-7 rounded-md border border-[#242c3a] bg-[#161b24] hover:border-[#394559] hover:text-white text-[#8e9aaf] grid place-items-center transition-colors cursor-pointer"
+            className="h-7 w-7 rounded-md border border-[#22355a] bg-[#111c33] hover:border-[#3b82f6]/60 hover:text-white text-[#8fa6cb] grid place-items-center transition-colors cursor-pointer"
           >
             <Share2 className="w-3.5 h-3.5" />
           </button>
@@ -1107,22 +1452,26 @@ const MatchCard: React.FC<{
 
 const MatchListRow: React.FC<{
   match: MatchItem;
+  watching: number;
+  inMultiView: boolean;
   onSelect: (m: MatchItem) => void;
   onShare: (m: MatchItem) => void;
-}> = ({ match, onSelect, onShare }) => {
+  onToggleMulti: (m: MatchItem) => void;
+}> = ({ match, watching, inMultiView, onSelect, onShare, onToggleMulti }) => {
   const status = matchStatus(match);
   const live = status === 'LIVE';
   const streams = live ? validStreams(match) : [];
   const playable = live && streams.length > 0;
   const info = match.eventInfo || {};
   const a = teamA(match);
+  const slug = getMatchSlug(match);
 
   return (
     <div
       onClick={() => onSelect(match)}
       className={`px-4 py-3 flex items-center justify-between gap-4 transition-colors ${
         playable
-          ? 'cursor-pointer hover:bg-[#161c27]'
+          ? 'cursor-pointer hover:bg-[#111c33]'
           : 'opacity-75 cursor-default'
       }`}
     >
@@ -1137,7 +1486,7 @@ const MatchListRow: React.FC<{
           <div className="text-sm font-semibold text-white truncate">
             {match.event_name || eventName(match)}
           </div>
-          <div className="flex items-center gap-2 text-xs text-[#8e9aaf] truncate">
+          <div className="flex items-center gap-2 text-xs text-[#8fa6cb] truncate">
             {live ? (
               <span className="inline-flex items-center gap-1 font-semibold text-[#f87171]">
                 <span className="w-1.5 h-1.5 rounded-full bg-[#ef4444]" />
@@ -1148,20 +1497,32 @@ const MatchListRow: React.FC<{
             )}
             <span aria-hidden="true">·</span>
             <span>{match.Category || 'Sports'}</span>
+            {(live || watching > 0) && (
+              <>
+                <span aria-hidden="true">·</span>
+                <span
+                  data-watch-slug={slug}
+                  className="inline-flex items-center gap-1 font-mono tabular-nums text-[#60a5fa]"
+                >
+                  <Eye className="w-3 h-3" />
+                  <span>{formatWatchCount(watching)} watching</span>
+                </span>
+              </>
+            )}
             <span aria-hidden="true">·</span>
             <span className="truncate">{eventName(match)}</span>
           </div>
         </div>
       </div>
 
-      <div className="flex items-center gap-2.5 shrink-0">
-        <span className="hidden sm:inline font-mono text-xs tabular-nums text-[#64748b] mr-1">
+      <div className="flex items-center gap-2 shrink-0">
+        <span className="hidden sm:inline font-mono text-xs tabular-nums text-[#60779e] mr-1">
           {timeText(match)}
         </span>
         {playable ? (
           <button
             type="button"
-            className="px-3 py-1.5 rounded-md bg-[#10b981]/15 border border-[#10b981]/40 text-[#34d399] text-xs font-semibold inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer"
+            className="px-3 py-1.5 rounded-md bg-[#2563eb]/20 border border-[#3b82f6]/50 text-[#93c5fd] text-xs font-semibold inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer"
           >
             <Play className="w-3 h-3 fill-current" />
             <span>
@@ -1169,9 +1530,33 @@ const MatchListRow: React.FC<{
             </span>
           </button>
         ) : (
-          <span className="text-xs font-mono text-[#64748b] w-20 text-right">
+          <span className="text-xs font-mono text-[#60779e] w-20 text-right">
             {live ? 'No feed' : status === 'UPCOMING' ? 'Scheduled' : 'Closed'}
           </span>
+        )}
+        {playable && (
+          <button
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation();
+              onToggleMulti(match);
+            }}
+            data-toggle-multiview={slug}
+            title={inMultiView ? 'Remove from Multi-View' : 'Add to Multi-View'}
+            aria-label={inMultiView ? 'Remove from Multi-View' : 'Add to Multi-View'}
+            className={`h-8 px-2.5 rounded-md border text-xs font-semibold inline-flex items-center gap-1 transition-colors whitespace-nowrap cursor-pointer ${
+              inMultiView
+                ? 'border-[#3b82f6]/70 bg-[#2563eb]/20 text-[#93c5fd]'
+                : 'border-[#22355a] bg-[#111c33] hover:border-[#3b82f6]/60 hover:text-white text-[#8fa6cb]'
+            }`}
+          >
+            {inMultiView ? (
+              <Check className="w-3.5 h-3.5" />
+            ) : (
+              <Plus className="w-3.5 h-3.5" />
+            )}
+            <span className="hidden sm:inline">Multi</span>
+          </button>
         )}
         <button
           type="button"
@@ -1181,7 +1566,7 @@ const MatchListRow: React.FC<{
           }}
           title="Share match"
           aria-label={`Share ${match.event_name || eventName(match)}`}
-          className="h-8 w-8 rounded-md border border-[#242c3a] bg-[#161b24] hover:border-[#394559] hover:text-white text-[#8e9aaf] grid place-items-center transition-colors cursor-pointer"
+          className="h-8 w-8 rounded-md border border-[#22355a] bg-[#111c33] hover:border-[#3b82f6]/60 hover:text-white text-[#8fa6cb] grid place-items-center transition-colors cursor-pointer"
         >
           <Share2 className="w-3.5 h-3.5" />
         </button>

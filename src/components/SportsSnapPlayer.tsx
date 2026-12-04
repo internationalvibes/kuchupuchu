@@ -3,7 +3,10 @@ import Hls from 'hls.js';
 import * as dashjs from 'dashjs';
 import {
   Camera,
+  Columns2,
+  Eye,
   Maximize2,
+  MessageSquare,
   Minimize2,
   Pause,
   PictureInPicture2,
@@ -34,6 +37,7 @@ import {
   detectProtocol,
   eventName,
   formatPlayerTime,
+  getMatchSlug,
   patchMpdForClearKey,
   shareMatch,
   toClearKeyBase64Url,
@@ -46,10 +50,14 @@ import {
   pickDefaultServerIndex,
   resolveStreamSecret,
 } from '../utils/streamVault';
+import { formatWatchCount } from '../utils/watchCounter';
+import { LiveChatPanel } from './LiveChatPanel';
 
 interface SportsSnapPlayerProps {
   match: MatchItem | null;
+  watchingCount?: number;
   onClose: () => void;
+  onOpenMultiView?: (match: MatchItem) => void;
   onNotify: (message: string) => void;
 }
 
@@ -57,13 +65,15 @@ const SPEEDS = [0.5, 0.75, 1, 1.25, 1.5, 2];
 
 export const SportsSnapPlayer: React.FC<SportsSnapPlayerProps> = ({
   match,
+  watchingCount = 0,
   onClose,
+  onOpenMultiView,
   onNotify,
 }) => {
   const sources = useMemo(() => (match ? validStreams(match) : []), [match]);
 
   const [activeIndex, setActiveIndex] = useState(0);
-  const [activeTab, setActiveTab] = useState<'sources' | 'controls'>('sources');
+  const [activeTab, setActiveTab] = useState<'sources' | 'chat' | 'controls'>('sources');
   const [theaterMode, setTheaterMode] = useState(false);
 
   // Playback state
@@ -785,12 +795,12 @@ export const SportsSnapPlayer: React.FC<SportsSnapPlayerProps> = ({
       }}
     >
       <div
-        className={`flex flex-col w-full bg-[#10141b] border border-[#242b38] rounded-xl overflow-hidden shadow-2xl transition-all duration-200 ${
+        className={`flex flex-col w-full bg-[#0b1324] border border-[#1c2b4a] rounded-xl overflow-hidden shadow-2xl transition-all duration-200 ${
           theaterMode ? 'max-w-[1440px] h-[94vh]' : 'max-w-[1240px] max-h-[94vh]'
         }`}
       >
         {/* Branded Sports Snap Player Header */}
-        <header className="flex items-center justify-between gap-4 px-4 py-3 bg-[#141922] border-b border-[#232a36]">
+        <header className="flex items-center justify-between gap-4 px-4 py-3 bg-[#0f1a30] border-b border-[#1c2b4a]">
           <div className="flex items-center gap-3 min-w-0">
             <div className="flex items-center gap-2 shrink-0">
               <img
@@ -808,7 +818,7 @@ export const SportsSnapPlayer: React.FC<SportsSnapPlayerProps> = ({
                 style={{ display: 'none' }}
                 className="items-center gap-2 font-display text-xl font-bold tracking-tight text-white whitespace-nowrap"
               >
-                <span className="inline-flex h-8 w-8 items-center justify-center rounded-md bg-[#10b981] text-[#090b0e]">
+                <span className="inline-flex h-8 w-8 items-center justify-center rounded-md bg-[#2563eb] text-white">
                   <svg
                     viewBox="0 0 24 24"
                     className="w-4 h-4 fill-current"
@@ -821,15 +831,15 @@ export const SportsSnapPlayer: React.FC<SportsSnapPlayerProps> = ({
               </span>
             </div>
 
-            <span className="text-[#3a4558] hidden sm:inline" aria-hidden="true">
+            <span className="text-[#2c4474] hidden sm:inline" aria-hidden="true">
               /
             </span>
 
             <div className="min-w-0">
-              <h2 className="text-sm font-semibold text-[#f3f5f8] truncate">
+              <h2 className="text-sm font-semibold text-[#f1f6ff] truncate">
                 {match.event_name || eventName(match)}
               </h2>
-              <div className="flex items-center gap-2 text-xs text-[#8e9aaf] truncate">
+              <div className="flex items-center gap-2 text-xs text-[#8fa6cb] truncate">
                 <span className="inline-flex items-center gap-1.5 text-[#f87171] font-medium">
                   <span className="w-1.5 h-1.5 rounded-full bg-[#ef4444]" />
                   LIVE
@@ -840,19 +850,39 @@ export const SportsSnapPlayer: React.FC<SportsSnapPlayerProps> = ({
                 </span>
                 <span aria-hidden="true">·</span>
                 <span className="font-mono text-[11px]">{telemetry.protocol}</span>
+                <span aria-hidden="true">·</span>
+                <span
+                  data-player-watching
+                  className="inline-flex items-center gap-1 font-mono text-[11px] tabular-nums text-[#60a5fa] shrink-0"
+                >
+                  <Eye className="w-3 h-3" />
+                  <span>{formatWatchCount(watchingCount)} watching</span>
+                </span>
               </div>
             </div>
           </div>
 
           <div className="flex items-center gap-1.5 shrink-0">
+            {onOpenMultiView && (
+              <button
+                type="button"
+                onClick={() => onOpenMultiView(match)}
+                title="Open in Multi-View"
+                aria-label="Open in Multi-View"
+                className="h-9 px-2.5 rounded-lg border border-[#22355a] bg-[#14223e] text-[#dbeafe] hover:text-white hover:border-[#3b82f6]/60 transition-colors inline-flex items-center gap-1.5 text-xs font-medium whitespace-nowrap cursor-pointer"
+              >
+                <Columns2 className="w-3.5 h-3.5 text-[#60a5fa]" />
+                <span className="hidden md:inline">Multi-View</span>
+              </button>
+            )}
             <button
               type="button"
               onClick={() => shareMatch(match, onNotify)}
               title="Share Match"
               aria-label="Share Match"
-              className="h-9 px-2.5 rounded-lg border border-[#252d3b] bg-[#181e28] text-[#cbd5e1] hover:text-white hover:border-[#394559] transition-colors inline-flex items-center gap-1.5 text-xs font-medium whitespace-nowrap cursor-pointer"
+              className="h-9 px-2.5 rounded-lg border border-[#22355a] bg-[#14223e] text-[#dbeafe] hover:text-white hover:border-[#3b82f6]/60 transition-colors inline-flex items-center gap-1.5 text-xs font-medium whitespace-nowrap cursor-pointer"
             >
-              <Share2 className="w-3.5 h-3.5 text-[#10b981]" />
+              <Share2 className="w-3.5 h-3.5 text-[#60a5fa]" />
               <span className="hidden md:inline">Share</span>
             </button>
             <button
@@ -862,7 +892,7 @@ export const SportsSnapPlayer: React.FC<SportsSnapPlayerProps> = ({
                 setReloadNonce((n) => n + 1);
               }}
               title="Reload Stream"
-              className="h-9 px-2.5 rounded-lg border border-[#252d3b] bg-[#181e28] text-[#cbd5e1] hover:text-white hover:border-[#394559] transition-colors inline-flex items-center gap-1.5 text-xs font-medium whitespace-nowrap cursor-pointer"
+              className="h-9 px-2.5 rounded-lg border border-[#22355a] bg-[#14223e] text-[#dbeafe] hover:text-white hover:border-[#3b82f6]/60 transition-colors inline-flex items-center gap-1.5 text-xs font-medium whitespace-nowrap cursor-pointer"
             >
               <RefreshCw className="w-3.5 h-3.5" />
               <span className="hidden md:inline">Reload</span>
@@ -871,7 +901,7 @@ export const SportsSnapPlayer: React.FC<SportsSnapPlayerProps> = ({
               type="button"
               onClick={togglePiP}
               title="Picture-in-Picture (P)"
-              className="h-9 w-9 rounded-lg border border-[#252d3b] bg-[#181e28] text-[#cbd5e1] hover:text-white hover:border-[#394559] transition-colors grid place-items-center"
+              className="h-9 w-9 rounded-lg border border-[#22355a] bg-[#14223e] text-[#dbeafe] hover:text-white hover:border-[#3b82f6]/60 transition-colors grid place-items-center"
               aria-label="Picture in Picture"
             >
               <PictureInPicture2 className="w-4 h-4" />
@@ -882,8 +912,8 @@ export const SportsSnapPlayer: React.FC<SportsSnapPlayerProps> = ({
               title="Theater Mode (T)"
               className={`h-9 px-2.5 rounded-lg border transition-colors hidden lg:inline-flex items-center gap-1.5 text-xs font-medium whitespace-nowrap ${
                 theaterMode
-                  ? 'border-[#10b981] bg-[#10b981]/15 text-[#34d399]'
-                  : 'border-[#252d3b] bg-[#181e28] text-[#cbd5e1] hover:text-white'
+                  ? 'border-[#3b82f6] bg-[#2563eb]/20 text-[#93c5fd]'
+                  : 'border-[#22355a] bg-[#14223e] text-[#dbeafe] hover:text-white'
               }`}
             >
               <Tv className="w-3.5 h-3.5" />
@@ -894,7 +924,7 @@ export const SportsSnapPlayer: React.FC<SportsSnapPlayerProps> = ({
               onClick={onClose}
               title="Close Player (Esc)"
               aria-label="Close Player"
-              className="h-9 w-9 rounded-lg border border-[#252d3b] bg-[#181e28] text-[#cbd5e1] hover:text-white hover:bg-[#ef4444]/20 hover:border-[#ef4444]/50 transition-colors grid place-items-center"
+              className="h-9 w-9 rounded-lg border border-[#22355a] bg-[#14223e] text-[#dbeafe] hover:text-white hover:bg-[#ef4444]/20 hover:border-[#ef4444]/50 transition-colors grid place-items-center"
             >
               <X className="w-4 h-4" />
             </button>
@@ -995,11 +1025,11 @@ export const SportsSnapPlayer: React.FC<SportsSnapPlayerProps> = ({
             {/* Buffering spinner */}
             {isBuffering && !streamError && (
               <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center bg-black/50 px-4 text-center">
-                <div className="w-10 h-10 rounded-full border-2 border-white/20 border-t-[#10b981] animate-spin" />
+                <div className="w-10 h-10 rounded-full border-2 border-white/20 border-t-[#3b82f6] animate-spin" />
                 <span className="mt-3 text-xs font-semibold text-white/95">
                   Connecting to Sports Snap feed…
                 </span>
-                <span className="mt-1 text-[11px] text-[#cbd5e1] max-w-xs">
+                <span className="mt-1 text-[11px] text-[#dbeafe] max-w-xs">
                   Wait a few seconds to load, or change server if it doesn&apos;t play.
                 </span>
               </div>
@@ -1007,12 +1037,12 @@ export const SportsSnapPlayer: React.FC<SportsSnapPlayerProps> = ({
 
             {/* Stream Error Overlay */}
             {streamError && (
-              <div className="absolute inset-0 flex flex-col items-center justify-center bg-[#090b0e]/92 p-6 text-center">
+              <div className="absolute inset-0 flex flex-col items-center justify-center bg-[#060b16]/92 p-6 text-center">
                 <AlertTriangle className="w-9 h-9 text-[#f59e0b] mb-3" />
                 <h3 className="text-base font-semibold text-white mb-1">
                   Stream Unavailable
                 </h3>
-                <p className="text-sm text-[#8e9aaf] max-w-md mb-4">
+                <p className="text-sm text-[#8fa6cb] max-w-md mb-4">
                   {streamError}
                 </p>
                 <div className="flex flex-wrap items-center justify-center gap-2.5">
@@ -1022,7 +1052,7 @@ export const SportsSnapPlayer: React.FC<SportsSnapPlayerProps> = ({
                       autoDiscoverRef.current = false;
                       setReloadNonce((n) => n + 1);
                     }}
-                    className="px-4 py-2 rounded-lg bg-[#10b981] hover:bg-[#059669] text-[#090b0e] text-xs font-semibold transition-colors cursor-pointer"
+                    className="px-4 py-2 rounded-lg bg-[#2563eb] hover:bg-[#1d4ed8] text-white text-xs font-semibold transition-colors cursor-pointer"
                   >
                     Retry Server
                   </button>
@@ -1033,7 +1063,7 @@ export const SportsSnapPlayer: React.FC<SportsSnapPlayerProps> = ({
                         autoDiscoverRef.current = false;
                         handleNextSource();
                       }}
-                      className="px-4 py-2 rounded-lg border border-[#2d3646] bg-[#181e28] hover:bg-[#222a38] text-white text-xs font-semibold transition-colors cursor-pointer"
+                      className="px-4 py-2 rounded-lg border border-[#243963] bg-[#14223e] hover:bg-[#1b2e54] text-white text-xs font-semibold transition-colors cursor-pointer"
                     >
                       Try Next Server ({sources.length})
                     </button>
@@ -1058,7 +1088,7 @@ export const SportsSnapPlayer: React.FC<SportsSnapPlayerProps> = ({
                     style={{ width: `${bufferedPct}%` }}
                   />
                   <div
-                    className="absolute inset-y-0 left-0 bg-[#10b981]"
+                    className="absolute inset-y-0 left-0 bg-[#3b82f6]"
                     style={{ width: `${isLiveStream && !behindLive ? 100 : progressPct}%` }}
                   />
                 </div>
@@ -1194,7 +1224,7 @@ export const SportsSnapPlayer: React.FC<SportsSnapPlayerProps> = ({
                     className="h-8 px-2 rounded-lg bg-white/10 hover:bg-white/20 text-white text-xs font-mono border border-white/10 outline-none cursor-pointer"
                   >
                     {SPEEDS.map((spd) => (
-                      <option key={spd} value={spd} className="bg-[#10141b] text-white">
+                      <option key={spd} value={spd} className="bg-[#0b1324] text-white">
                         {spd}x
                       </option>
                     ))}
@@ -1211,7 +1241,7 @@ export const SportsSnapPlayer: React.FC<SportsSnapPlayerProps> = ({
                       <option
                         key={q.index}
                         value={q.index}
-                        className="bg-[#10141b] text-white"
+                        className="bg-[#0b1324] text-white"
                       >
                         {q.label}
                       </option>
@@ -1230,7 +1260,7 @@ export const SportsSnapPlayer: React.FC<SportsSnapPlayerProps> = ({
                         <option
                           key={a.index}
                           value={a.index}
-                          className="bg-[#10141b] text-white"
+                          className="bg-[#0b1324] text-white"
                         >
                           {a.label}
                         </option>
@@ -1256,18 +1286,18 @@ export const SportsSnapPlayer: React.FC<SportsSnapPlayerProps> = ({
             </div>
           </div>
 
-          {/* Right/Bottom Advanced Controls & Channels Panel */}
-          <aside className="bg-[#121720] border-t lg:border-t-0 lg:border-l border-[#232a36] flex flex-col min-h-0 max-h-[300px] lg:max-h-none">
+          {/* Right/Bottom Advanced Controls, Live Chat & Channels Panel */}
+          <aside className="bg-[#0a1222] border-t lg:border-t-0 lg:border-l border-[#1c2b4a] flex flex-col min-h-0 max-h-[340px] lg:max-h-none">
             {/* Segmented Tab Switcher */}
-            <div className="p-2.5 border-b border-[#232a36] bg-[#141922]">
-              <div className="grid grid-cols-2 gap-1 p-1 rounded-lg bg-[#0b0e13] border border-[#1f2633]">
+            <div className="p-2.5 border-b border-[#1c2b4a] bg-[#0f1a30] shrink-0">
+              <div className="grid grid-cols-3 gap-1 p-1 rounded-lg bg-[#070d1a] border border-[#1c2b4a]">
                 <button
                   type="button"
                   onClick={() => setActiveTab('sources')}
-                  className={`py-1.5 px-3 rounded-md text-xs font-semibold inline-flex items-center justify-center gap-1.5 transition-colors whitespace-nowrap ${
+                  className={`py-1.5 px-2 rounded-md text-xs font-semibold inline-flex items-center justify-center gap-1.5 transition-colors whitespace-nowrap cursor-pointer ${
                     activeTab === 'sources'
-                      ? 'bg-[#1f2633] text-white'
-                      : 'text-[#8e9aaf] hover:text-white'
+                      ? 'bg-[#172544] text-white'
+                      : 'text-[#8fa6cb] hover:text-white'
                   }`}
                 >
                   <Radio className="w-3.5 h-3.5" />
@@ -1275,26 +1305,52 @@ export const SportsSnapPlayer: React.FC<SportsSnapPlayerProps> = ({
                 </button>
                 <button
                   type="button"
+                  onClick={() => setActiveTab('chat')}
+                  data-player-chat-tab
+                  className={`py-1.5 px-2 rounded-md text-xs font-semibold inline-flex items-center justify-center gap-1.5 transition-colors whitespace-nowrap cursor-pointer ${
+                    activeTab === 'chat'
+                      ? 'bg-[#172544] text-white'
+                      : 'text-[#8fa6cb] hover:text-white'
+                  }`}
+                >
+                  <MessageSquare className="w-3.5 h-3.5" />
+                  <span>Live Chat</span>
+                </button>
+                <button
+                  type="button"
                   onClick={() => setActiveTab('controls')}
-                  className={`py-1.5 px-3 rounded-md text-xs font-semibold inline-flex items-center justify-center gap-1.5 transition-colors whitespace-nowrap ${
+                  className={`py-1.5 px-2 rounded-md text-xs font-semibold inline-flex items-center justify-center gap-1.5 transition-colors whitespace-nowrap cursor-pointer ${
                     activeTab === 'controls'
-                      ? 'bg-[#1f2633] text-white'
-                      : 'text-[#8e9aaf] hover:text-white'
+                      ? 'bg-[#172544] text-white'
+                      : 'text-[#8fa6cb] hover:text-white'
                   }`}
                 >
                   <SlidersHorizontal className="w-3.5 h-3.5" />
-                  <span>Controls Panel</span>
+                  <span>Controls</span>
                 </button>
               </div>
             </div>
 
             {/* Panel Body */}
-            <div className="flex-1 overflow-y-auto p-3.5 space-y-4">
-              {activeTab === 'sources' ? (
+            <div
+              className={
+                activeTab === 'chat'
+                  ? 'flex-1 min-h-0 p-2.5 flex flex-col'
+                  : 'flex-1 overflow-y-auto p-3.5 space-y-4'
+              }
+            >
+              {activeTab === 'chat' ? (
+                <LiveChatPanel
+                  room={getMatchSlug(match)}
+                  roomLabel={match.event_name || eventName(match)}
+                  compact
+                  onNotify={onNotify}
+                />
+              ) : activeTab === 'sources' ? (
                 <div className="space-y-2.5">
-                  <div className="flex items-center justify-between text-xs text-[#8e9aaf]">
+                  <div className="flex items-center justify-between text-xs text-[#8fa6cb]">
                     <span>Available Broadcast Servers</span>
-                    <span className="inline-flex items-center gap-1 text-[11px] font-mono text-[#10b981]">
+                    <span className="inline-flex items-center gap-1 text-[11px] font-mono text-[#60a5fa]">
                       <ShieldCheck className="w-3.5 h-3.5" />
                       <span>Protected</span>
                     </span>
@@ -1302,7 +1358,7 @@ export const SportsSnapPlayer: React.FC<SportsSnapPlayerProps> = ({
 
                   <p
                     data-server-hint
-                    className="text-[11px] leading-relaxed text-[#94a0b4] bg-[#0d1118] border border-[#1f2633] rounded-lg px-3 py-2"
+                    className="text-[11px] leading-relaxed text-[#9cb3d6] bg-[#081020] border border-[#1c2b4a] rounded-lg px-3 py-2"
                   >
                     Please wait a few seconds for the stream to load. Change server below if it does not play.
                   </p>
@@ -1321,21 +1377,21 @@ export const SportsSnapPlayer: React.FC<SportsSnapPlayerProps> = ({
                         }}
                         className={`w-full text-left px-3.5 py-2.5 rounded-lg border transition-colors flex items-center justify-between gap-2 ${
                           active
-                            ? 'bg-[#10b981]/12 border-[#10b981]/60 text-white'
-                            : 'bg-[#171d28] border-[#242b38] text-[#cbd5e1] hover:border-[#364154]'
+                            ? 'bg-[#2563eb]/15 border-[#3b82f6]/65 text-white'
+                            : 'bg-[#101a30] border-[#1c2b4a] text-[#dbeafe] hover:border-[#2c4474]'
                         }`}
                       >
                         <div className="min-w-0">
                           <div className="text-sm font-medium truncate">
                             {src.channel_name || `Feed ${idx + 1}`}
                           </div>
-                          <div className="text-[11px] font-mono text-[#8e9aaf] mt-0.5">
+                          <div className="text-[11px] font-mono text-[#8fa6cb] mt-0.5">
                             {proto}
                             {hasDrm ? ' · ClearKey DRM' : ''}
                           </div>
                         </div>
                         {active && (
-                          <span className="text-[11px] font-mono font-semibold text-[#34d399] shrink-0">
+                          <span className="text-[11px] font-mono font-semibold text-[#60a5fa] shrink-0">
                             Active
                           </span>
                         )}
@@ -1347,7 +1403,7 @@ export const SportsSnapPlayer: React.FC<SportsSnapPlayerProps> = ({
                 <div className="space-y-5">
                   {/* Video Aspect & Fit */}
                   <div>
-                    <div className="text-xs font-semibold text-[#cbd5e1] mb-2">
+                    <div className="text-xs font-semibold text-[#dbeafe] mb-2">
                       Aspect Ratio & Frame Fit
                     </div>
                     <div className="grid grid-cols-4 gap-1.5">
@@ -1359,8 +1415,8 @@ export const SportsSnapPlayer: React.FC<SportsSnapPlayerProps> = ({
                             onClick={() => setAspectMode(mode)}
                             className={`py-1.5 rounded-md text-xs font-mono border transition-colors ${
                               aspectMode === mode
-                                ? 'bg-[#10b981]/15 border-[#10b981]/60 text-[#34d399]'
-                                : 'bg-[#171d28] border-[#242b38] text-[#94a0b4] hover:text-white'
+                                ? 'bg-[#2563eb]/20 border-[#3b82f6]/65 text-[#93c5fd]'
+                                : 'bg-[#101a30] border-[#1c2b4a] text-[#8fa6cb] hover:text-white'
                             }`}
                           >
                             {mode === 'contain'
@@ -1375,9 +1431,9 @@ export const SportsSnapPlayer: React.FC<SportsSnapPlayerProps> = ({
                   </div>
 
                   {/* Picture Calibration */}
-                  <div className="space-y-3 pt-2 border-t border-[#202733]">
+                  <div className="space-y-3 pt-2 border-t border-[#1c2b4a]">
                     <div className="flex items-center justify-between">
-                      <span className="text-xs font-semibold text-[#cbd5e1]">
+                      <span className="text-xs font-semibold text-[#dbeafe]">
                         Picture Calibration
                       </span>
                       <button
@@ -1387,14 +1443,14 @@ export const SportsSnapPlayer: React.FC<SportsSnapPlayerProps> = ({
                           setContrast(100);
                           setSaturation(100);
                         }}
-                        className="text-[11px] text-[#10b981] hover:underline"
+                        className="text-[11px] text-[#60a5fa] hover:underline"
                       >
                         Reset
                       </button>
                     </div>
 
                     <label className="block space-y-1">
-                      <div className="flex justify-between text-[11px] text-[#8e9aaf]">
+                      <div className="flex justify-between text-[11px] text-[#8fa6cb]">
                         <span>Brightness</span>
                         <span className="font-mono tabular-nums">{brightness}%</span>
                       </div>
@@ -1409,7 +1465,7 @@ export const SportsSnapPlayer: React.FC<SportsSnapPlayerProps> = ({
                     </label>
 
                     <label className="block space-y-1">
-                      <div className="flex justify-between text-[11px] text-[#8e9aaf]">
+                      <div className="flex justify-between text-[11px] text-[#8fa6cb]">
                         <span>Contrast</span>
                         <span className="font-mono tabular-nums">{contrast}%</span>
                       </div>
@@ -1424,7 +1480,7 @@ export const SportsSnapPlayer: React.FC<SportsSnapPlayerProps> = ({
                     </label>
 
                     <label className="block space-y-1">
-                      <div className="flex justify-between text-[11px] text-[#8e9aaf]">
+                      <div className="flex justify-between text-[11px] text-[#8fa6cb]">
                         <span>Saturation</span>
                         <span className="font-mono tabular-nums">{saturation}%</span>
                       </div>
@@ -1440,65 +1496,69 @@ export const SportsSnapPlayer: React.FC<SportsSnapPlayerProps> = ({
                   </div>
 
                   {/* Engine Toggles */}
-                  <div className="space-y-2.5 pt-2 border-t border-[#202733]">
-                    <div className="text-xs font-semibold text-[#cbd5e1]">
+                  <div className="space-y-2.5 pt-2 border-t border-[#1c2b4a]">
+                    <div className="text-xs font-semibold text-[#dbeafe]">
                       Stream Engine
                     </div>
-                    <label className="flex items-center justify-between text-xs text-[#94a0b4] cursor-pointer">
+                    <label className="flex items-center justify-between text-xs text-[#8fa6cb] cursor-pointer">
                       <span>Low-Latency Buffering</span>
                       <input
                         type="checkbox"
                         checked={lowLatency}
                         onChange={(e) => setLowLatency(e.target.checked)}
-                        className="accent-[#10b981] w-4 h-4 rounded"
+                        className="accent-[#3b82f6] w-4 h-4 rounded"
                       />
                     </label>
-                    <label className="flex items-center justify-between text-xs text-[#94a0b4] cursor-pointer">
+                    <label className="flex items-center justify-between text-xs text-[#8fa6cb] cursor-pointer">
                       <span>Auto-Recover Stream Stalls</span>
                       <input
                         type="checkbox"
                         checked={autoRecover}
                         onChange={(e) => setAutoRecover(e.target.checked)}
-                        className="accent-[#10b981] w-4 h-4 rounded"
+                        className="accent-[#3b82f6] w-4 h-4 rounded"
                       />
                     </label>
                   </div>
 
                   {/* Real Stream Inspector */}
-                  <div className="space-y-1.5 pt-2 border-t border-[#202733]">
-                    <div className="text-xs font-semibold text-[#cbd5e1] mb-1">
+                  <div className="space-y-1.5 pt-2 border-t border-[#1c2b4a]">
+                    <div className="text-xs font-semibold text-[#dbeafe] mb-1">
                       Stream Telemetry
                     </div>
                     <div className="grid grid-cols-2 gap-y-1.5 text-xs">
-                      <span className="text-[#8e9aaf]">State</span>
+                      <span className="text-[#8fa6cb]">State</span>
                       <span className="text-right font-mono text-white">
                         {telemetry.playbackState}
                       </span>
-                      <span className="text-[#8e9aaf]">Resolution</span>
+                      <span className="text-[#8fa6cb]">Resolution</span>
                       <span className="text-right font-mono tabular-nums text-white">
                         {telemetry.resolution}
                       </span>
-                      <span className="text-[#8e9aaf]">Bitrate</span>
+                      <span className="text-[#8fa6cb]">Bitrate</span>
                       <span className="text-right font-mono tabular-nums text-white">
                         {telemetry.bitrateMbps}
                       </span>
-                      <span className="text-[#8e9aaf]">Buffer Ahead</span>
+                      <span className="text-[#8fa6cb]">Buffer Ahead</span>
                       <span className="text-right font-mono tabular-nums text-white">
                         {telemetry.bufferSeconds}s
                       </span>
-                      <span className="text-[#8e9aaf]">Dropped Frames</span>
+                      <span className="text-[#8fa6cb]">Dropped Frames</span>
                       <span className="text-right font-mono tabular-nums text-white">
                         {telemetry.droppedFrames}
+                      </span>
+                      <span className="text-[#8fa6cb]">Live Watchers</span>
+                      <span className="text-right font-mono tabular-nums text-[#60a5fa]">
+                        {formatWatchCount(watchingCount)}
                       </span>
                     </div>
                   </div>
 
                   {/* Keyboard Shortcuts */}
-                  <div className="space-y-1.5 pt-2 border-t border-[#202733]">
-                    <div className="text-xs font-semibold text-[#cbd5e1]">
+                  <div className="space-y-1.5 pt-2 border-t border-[#1c2b4a]">
+                    <div className="text-xs font-semibold text-[#dbeafe]">
                       Keyboard Shortcuts
                     </div>
-                    <div className="grid grid-cols-2 gap-1.5 text-[11px] text-[#8e9aaf]">
+                    <div className="grid grid-cols-2 gap-1.5 text-[11px] text-[#8fa6cb]">
                       <div>
                         <kbd className="font-mono text-white">Space</kbd> Play / Pause
                       </div>
@@ -1526,7 +1586,7 @@ export const SportsSnapPlayer: React.FC<SportsSnapPlayerProps> = ({
         </div>
 
         {/* Bottom-Center Sports Snap Player Brand Footer */}
-        <div className="px-4 py-1.5 bg-[#0b0e13] border-t border-[#1e2532] flex items-center justify-center shrink-0">
+        <div className="px-4 py-1.5 bg-[#070d1a] border-t border-[#1c2b4a] flex items-center justify-center shrink-0">
           <span
             data-player-bottom-brand
             className="font-display text-sm sm:text-base font-bold tracking-[0.22em] uppercase text-white/90"

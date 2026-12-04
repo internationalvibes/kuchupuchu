@@ -48,7 +48,7 @@ export const TeamLogo: React.FC<TeamLogoProps> = ({
   if (failed || !src) {
     return (
       <span
-        className={`${sizeClasses} inline-flex shrink-0 items-center justify-center rounded-full bg-[#1b222e] border border-[#2c3648] font-display font-bold tracking-wide text-[#d4dde9] select-none`}
+        className={`${sizeClasses} inline-flex shrink-0 items-center justify-center rounded-full bg-[#111c33] border border-[#263a63] font-display font-bold tracking-wide text-[#dbeafe] select-none`}
         aria-hidden="true"
       >
         {getInitials(teamName)}
@@ -64,7 +64,7 @@ export const TeamLogo: React.FC<TeamLogoProps> = ({
       decoding="async"
       referrerPolicy="no-referrer"
       onError={handleError}
-      className={`${sizeClasses} shrink-0 rounded-full object-contain bg-[#131820] border border-[#242b38] p-1`}
+      className={`${sizeClasses} shrink-0 rounded-full object-contain bg-[#0c162b] border border-[#1f3154] p-1`}
     />
   );
 };

@@ -60,3 +60,18 @@ export interface PlayerTelemetry {
   droppedFrames: number;
   playbackState: string;
 }
+
+export interface ChatMessage {
+  id: string;
+  room: string;
+  author: string;
+  text: string;
+  createdAt: number;
+}
+
+export interface MultiViewSlot {
+  slotId: string;
+  match: MatchItem;
+}
+
+
