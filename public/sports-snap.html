@@ -1370,9 +1370,11 @@ a { color: inherit; text-decoration: none; }
   font-weight: 600;
   display: inline-flex;
   align-items: center;
+  justify-content: center;
   gap: 6px;
   transition: color 0.15s, border-color 0.15s, background 0.15s;
 }
+.icon-btn svg { width: 15px; height: 15px; flex-shrink: 0; }
 .icon-btn:hover { color: #fff; border-color: rgba(59, 130, 246, 0.6); }
 .icon-btn.active { border-color: var(--accent-bright); color: var(--accent-ice); background: rgba(37, 99, 235, 0.2); }
 .icon-btn.close:hover { background: rgba(239, 68, 68, 0.18); border-color: rgba(239, 68, 68, 0.5); }
@@ -1398,6 +1400,7 @@ a { color: inherit; text-decoration: none; }
 .video-stage video.fit-cover { object-fit: cover; }
 .video-stage video.fit-16-9 { object-fit: fill; aspect-ratio: 16/9; }
 .video-stage video.fit-4-3 { object-fit: fill; aspect-ratio: 4/3; }
+.ttml-layer, .ttml-layer * { pointer-events: none !important; }
 
 .stage-watermark {
   position: absolute;
@@ -1406,12 +1409,15 @@ a { color: inherit; text-decoration: none; }
   pointer-events: none;
   display: flex;
   align-items: center;
-  gap: 10px;
-  padding: 6px 12px;
+  gap: 8px;
+  padding: 6px 10px;
   border-radius: 6px;
-  background: rgba(0,0,0,0.72);
+  background: rgba(0,0,0,0.68);
+  backdrop-filter: blur(6px);
   border: 1px solid rgba(255,255,255,0.14);
+  transition: opacity 0.2s;
 }
+.stage-watermark.dim { opacity: 0.55; }
 .watermark-logo-img {
   height: 24px;
   width: auto;
@@ -1537,6 +1543,85 @@ a { color: inherit; text-decoration: none; }
 .stage-error p { font-size: 13px; color: var(--muted); max-width: 380px; margin-bottom: 16px; }
 .error-actions { display: flex; gap: 10px; flex-wrap: wrap; justify-content: center; }
 
+/* Center Play Cue & 2-Level Settings Popover */
+.stage-play-cue {
+  position: absolute;
+  inset: 0;
+  margin: auto;
+  width: 52px;
+  height: 52px;
+  border-radius: 50%;
+  background: rgba(0,0,0,0.72);
+  border: 1px solid rgba(255,255,255,0.24);
+  backdrop-filter: blur(6px);
+  color: #fff;
+  display: none;
+  place-items: center;
+  font-size: 20px;
+  box-shadow: 0 12px 32px rgba(0,0,0,0.55);
+  transition: background 0.15s;
+}
+.stage-play-cue.show { display: grid; }
+.stage-play-cue:hover { background: var(--accent); }
+
+.ps-menu {
+  position: absolute;
+  right: 16px;
+  bottom: 64px;
+  z-index: 30;
+  width: 256px;
+  max-height: calc(100% - 72px);
+  display: none;
+  flex-direction: column;
+  border-radius: 12px;
+  background: rgba(8, 15, 30, 0.96);
+  backdrop-filter: blur(12px);
+  border: 1px solid rgba(255,255,255,0.16);
+  box-shadow: 0 18px 44px rgba(0,0,0,0.75);
+  overflow: hidden;
+  font-size: 12px;
+  color: #fff;
+}
+.ps-menu.open { display: flex; }
+.ps-list { padding: 4px 0; overflow-y: auto; min-height: 0; }
+.ps-row, .ps-opt, .ps-back {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 12px;
+  color: #dbeafe;
+  text-align: left;
+  transition: background 0.14s;
+}
+.ps-row:hover, .ps-opt:hover, .ps-back:hover { background: rgba(255,255,255,0.1); }
+.ps-back {
+  justify-content: flex-start;
+  border-bottom: 1px solid rgba(255,255,255,0.1);
+  font-size: 11px;
+  font-weight: 700;
+  color: #dbeafe;
+  flex-shrink: 0;
+}
+.ps-row-left { display: inline-flex; align-items: center; gap: 8px; }
+.ps-row-left svg { width: 14px; height: 14px; color: #60a5fa; flex-shrink: 0; }
+.ps-row-val {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color: #9cb3d6;
+  max-width: 115px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ps-opt { font-size: 11px; color: rgba(255,255,255,0.9); font-family: var(--font-mono); padding: 7px 12px; }
+.ps-opt.active { color: #93c5fd; font-weight: 700; }
+.ps-check { color: #60a5fa; font-weight: 700; flex-shrink: 0; }
+
 /* Custom Transport Overlay */
 .transport-overlay {
   position: absolute;
@@ -1544,7 +1629,7 @@ a { color: inherit; text-decoration: none; }
   left: 0;
   right: 0;
   bottom: 0;
-  padding: 40px 16px 12px;
+  padding: 36px 14px 10px;
   background: linear-gradient(to top, rgba(0,0,0,0.95), rgba(0,0,0,0.72) 55%, transparent);
   transition: opacity 0.2s;
 }
@@ -1552,10 +1637,10 @@ a { color: inherit; text-decoration: none; }
 
 .seek-wrap {
   position: relative;
-  height: 16px;
+  height: 18px;
   display: flex;
   align-items: center;
-  margin-bottom: 8px;
+  margin-bottom: 6px;
 }
 .seek-track {
   position: relative;
@@ -1590,16 +1675,17 @@ a { color: inherit; text-decoration: none; }
 
 .controls-bar {
   display: flex;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
   align-items: center;
   justify-content: space-between;
   gap: 8px;
 }
-.controls-group { display: flex; align-items: center; gap: 6px; }
+.controls-group { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.controls-group.right { flex-shrink: 0; }
 .ctrl-btn {
   height: 34px;
   min-width: 34px;
-  padding: 0 8px;
+  padding: 0 9px;
   border-radius: 8px;
   background: rgba(255,255,255,0.1);
   color: #fff;
@@ -1609,22 +1695,28 @@ a { color: inherit; text-decoration: none; }
   align-items: center;
   justify-content: center;
   gap: 5px;
-  transition: background 0.15s;
+  flex-shrink: 0;
+  position: relative;
+  transition: background 0.15s, border-color 0.15s;
 }
 .ctrl-btn:hover { background: rgba(255,255,255,0.2); }
-.ctrl-select {
-  height: 32px;
-  padding: 0 8px;
-  border-radius: 8px;
-  background: rgba(255,255,255,0.12);
-  border: 1px solid rgba(255,255,255,0.12);
-  color: #fff;
-  font-family: var(--font-mono);
-  font-size: 12px;
-  outline: none;
-  cursor: pointer;
+.ctrl-btn svg { width: 15px; height: 15px; flex-shrink: 0; }
+.ctrl-btn.settings-btn { border: 1px solid rgba(255,255,255,0.12); }
+.ctrl-btn.settings-btn.active { background: rgba(37,99,235,0.34); border-color: rgba(59,130,246,0.65); }
+.ctrl-btn.settings-btn.active .gear-svg { transform: rotate(45deg); }
+.gear-svg { transition: transform 0.2s; }
+.ps-dot {
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #3b82f6;
+  display: none;
 }
-.ctrl-select option { background: var(--surface-1); color: #fff; }
+.ps-dot.show { display: block; }
+.ps-btn-label { font-family: var(--font-mono); font-size: 11px; color: #dbeafe; }
 .vol-slider {
   -webkit-appearance: none;
   appearance: none;
@@ -2321,12 +2413,37 @@ a { color: inherit; text-decoration: none; }
   .sport-tab-meta { font-size: 11px; gap: 6px; }
   .section-head h2 { font-size: 22px; }
   .card { padding: 14px 16px; gap: 14px; }
-  .player-main { grid-template-columns: minmax(0, 1fr); }
-  .side-panel { border-left: none; border-top: 1px solid var(--border); max-height: 330px; }
-  .video-stage { min-height: 240px; aspect-ratio: 16/9; }
+  .player-overlay { padding: 6px; }
+  .player-shell { height: 95dvh; max-height: 95dvh; }
+  .player-top { padding: 8px 10px; gap: 8px; }
+  .player-logo-img { height: 28px; }
+  .player-slash { display: none; }
+  .player-match-title { font-size: 13px; }
+  .player-subline { font-size: 11px; gap: 5px; }
+  .player-proto-sep, .player-proto-badge, .watch-inline-word { display: none; }
+  .player-top-actions { gap: 4px; }
+  .icon-btn { width: 32px; height: 32px; padding: 0; }
+  .icon-btn .btn-label { display: none; }
+  #pipBtn, #theaterBtn { display: none; }
+  .player-main { display: flex; flex-direction: column; min-height: 0; flex: 1; }
+  .side-panel { border-left: none; border-top: 1px solid var(--border); flex: 1; min-height: 0; max-height: none; }
+  .video-stage { width: 100%; min-height: 0; aspect-ratio: 16/9; flex-shrink: 0; }
+  .stage-watermark { top: 8px; left: 8px; padding: 4px 8px; gap: 6px; }
+  .stage-watermark.dim { opacity: 0; }
+  .watermark-logo-img { height: 16px; }
+  .stage-watermark span { font-size: 10px; }
+  .ps-menu { right: 10px; bottom: 54px; width: 232px; max-height: calc(100% - 62px); }
 }
 @media (max-width: 760px) {
   .cards-grid { grid-template-columns: 1fr; }
+}
+@media (max-width: 640px) {
+  .transport-overlay { padding: 28px 10px 8px; }
+  .controls-bar { gap: 4px; }
+  .controls-group { gap: 3px; }
+  .ctrl-btn { height: 31px; min-width: 31px; padding: 0 6px; font-size: 11px; }
+  .vol-slider, .snap-btn-label, .ps-btn-label { display: none; }
+  .live-jump-btn { height: 26px; padding: 0 8px; font-size: 10px; }
 }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; }
@@ -2622,21 +2739,36 @@ a { color: inherit; text-decoration: none; }
           <div class="player-subline">
             <span class="live-inline"><span class="live-dot"></span>LIVE</span>
             <span>·</span>
-            <span id="playerChannelName">Channel</span>
+            <span id="playerChannelName" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">Channel</span>
+            <span class="player-proto-sep">·</span>
+            <span id="playerProto" class="player-proto-badge" style="font-family:var(--font-mono)">HLS</span>
             <span>·</span>
-            <span id="playerProto" style="font-family:var(--font-mono)">HLS</span>
-            <span>·</span>
-            <span class="watch-inline" id="playerWatching"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg><span>0 watching</span></span>
+            <span class="watch-inline" id="playerWatching"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg><span>0 <span class="watch-inline-word">watching</span></span></span>
           </div>
         </div>
       </div>
 
       <div class="player-top-actions">
-        <button type="button" class="icon-btn" id="playerMultiViewBtn" title="Open in Multi-View">Multi-View</button>
-        <button type="button" class="icon-btn" id="shareMatchBtn" title="Share Match">Share</button>
-        <button type="button" class="icon-btn" id="reloadStreamBtn" title="Reload Stream">↻ Reload</button>
-        <button type="button" class="icon-btn" id="pipBtn" title="Picture-in-Picture (P)">PiP</button>
-        <button type="button" class="icon-btn" id="theaterBtn" title="Theater Mode (T)">Theater</button>
+        <button type="button" class="icon-btn" id="playerMultiViewBtn" title="Open in Multi-View" aria-label="Open in Multi-View">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><line x1="12" y1="4" x2="12" y2="20"/></svg>
+          <span class="btn-label">Multi-View</span>
+        </button>
+        <button type="button" class="icon-btn" id="shareMatchBtn" title="Share Match" aria-label="Share Match">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><line x1="8.6" y1="13.5" x2="15.4" y2="17.5"/><line x1="15.4" y1="6.5" x2="8.6" y2="10.5"/></svg>
+          <span class="btn-label">Share</span>
+        </button>
+        <button type="button" class="icon-btn" id="reloadStreamBtn" title="Reload Stream" aria-label="Reload Stream">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M21 12a9 9 0 1 1-3-6.7"/><polyline points="21 3 21 9 15 9"/></svg>
+          <span class="btn-label">Reload</span>
+        </button>
+        <button type="button" class="icon-btn" id="pipBtn" title="Picture-in-Picture (P)" aria-label="Picture in Picture">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="4" width="18" height="14" rx="2"/><rect x="12" y="10" width="7" height="5" rx="1"/></svg>
+          <span class="btn-label">PiP</span>
+        </button>
+        <button type="button" class="icon-btn" id="theaterBtn" title="Theater Mode (T)" aria-label="Theater Mode">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="2" y="5" width="20" height="14" rx="2"/></svg>
+          <span class="btn-label">Theater</span>
+        </button>
         <button type="button" class="icon-btn close" id="closePlayerBtn" title="Close (Esc)" aria-label="Close Player">✕</button>
       </div>
     </div>
@@ -2644,12 +2776,15 @@ a { color: inherit; text-decoration: none; }
     <div class="player-main">
       <div class="video-stage" id="videoStage">
         <video id="videoEl" playsinline controlsList="nodownload noplaybackrate"></video>
+        <div id="videoTtmlDiv" class="ttml-layer" aria-hidden="true"></div>
 
-        <div class="stage-watermark">
+        <div class="stage-watermark" id="stageWatermark">
           <img src="https://i.ibb.co/BTM5dLF/sportssnap-logo.png" alt="Sports Snap" referrerpolicy="no-referrer" class="watermark-logo-img" onerror="this.style.display='none';this.nextElementSibling.style.display='inline';">
           <strong style="display:none">Sports Snap</strong>
           <span id="stageResBadge">HLS</span>
         </div>
+
+        <button type="button" class="stage-play-cue" id="stagePlayCue" aria-label="Play stream">▶</button>
 
         <div class="stage-loader" id="stageLoader">
           <div class="spinner"></div>
@@ -2665,6 +2800,8 @@ a { color: inherit; text-decoration: none; }
             <button type="button" class="primary-cta secondary" id="nextSourceBtn">Try Next Server</button>
           </div>
         </div>
+
+        <div class="ps-menu" id="playerSettingsMenu" data-player-settings-menu role="menu" aria-label="Player settings"></div>
 
         <div class="transport-overlay" id="transportOverlay">
           <div class="seek-wrap">
@@ -2688,20 +2825,16 @@ a { color: inherit; text-decoration: none; }
               <span class="timecode" id="timecodeEl" style="display:none">00:00 / 00:00</span>
             </div>
 
-            <div class="controls-group">
-              <button type="button" class="ctrl-btn" id="snapBtn" title="Snap Frame (S)">📷 Snap</button>
-              <select id="speedSelect" class="ctrl-select" aria-label="Playback speed">
-                <option value="0.5">0.5x</option>
-                <option value="0.75">0.75x</option>
-                <option value="1" selected>1x</option>
-                <option value="1.25">1.25x</option>
-                <option value="1.5">1.5x</option>
-                <option value="2">2x</option>
-              </select>
-              <select id="qualitySelect" class="ctrl-select" aria-label="Video quality">
-                <option value="-1">Auto</option>
-              </select>
-              <select id="audioSelect" class="ctrl-select" aria-label="Audio track" style="display:none"></select>
+            <div class="controls-group right">
+              <button type="button" class="ctrl-btn" id="snapBtn" title="Snap Frame (S)" aria-label="Capture frame snapshot">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg>
+                <span class="snap-btn-label">Snap</span>
+              </button>
+              <button type="button" class="ctrl-btn settings-btn" id="playerSettingsBtn" data-player-settings-btn title="Playback Settings (Quality, Speed, Audio)" aria-label="Playback settings" aria-expanded="false" aria-haspopup="menu">
+                <svg class="gear-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.77 1 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+                <span class="ps-btn-label" id="playerSettingsLabel">Auto</span>
+                <span class="ps-dot" id="playerSettingsDot" aria-hidden="true"></span>
+              </button>
               <button type="button" class="ctrl-btn" id="fsBtn" title="Fullscreen (F)" aria-label="Fullscreen">⛶</button>
             </div>
           </div>
@@ -2945,6 +3078,14 @@ let triedAuto = new Set();
 let playbackConfirmed = false;
 let handledShareSlug = false;
 let picture = { brightness: 100, contrast: 100, saturation: 100 };
+let playerQualities = [{ index: -1, label: "Auto" }];
+let playerSelectedQuality = -1;
+let playerAudioTracks = [];
+let playerSelectedAudio = 0;
+let playerSpeed = 1;
+let playerAspectFit = "contain";
+let playerSettingsOpen = false;
+let playerSettingsPane = "main";
 
 const esc = v => String(v ?? "").replace(/[&<>"']/g, c => ({
   "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"
@@ -4517,6 +4658,8 @@ function destroyPlayerEngines() {
   const v = $("#videoEl");
   if (hlsInstance) { hlsInstance.destroy(); hlsInstance = null; }
   if (dashInstance) { try { dashInstance.reset(); } catch {} dashInstance = null; }
+  const ttml = $("#videoTtmlDiv");
+  if (ttml) ttml.innerHTML = "";
   v.pause();
   v.removeAttribute("src");
   v.load();
@@ -4591,9 +4734,12 @@ function loadStreamSource(idx, fromAuto = false) {
   $("#stageResBadge").textContent = proto;
   $("#stageError").classList.remove("show");
   $("#stageLoader").classList.add("show");
-  $("#qualitySelect").innerHTML = '<option value="-1">Auto</option>';
-  $("#audioSelect").style.display = "none";
-  $("#audioSelect").innerHTML = "";
+  playerQualities = [{ index: -1, label: "Auto" }];
+  playerSelectedQuality = -1;
+  playerAudioTracks = [];
+  playerSelectedAudio = 0;
+  updatePlayerSettingsIndicator();
+  if (playerSettingsOpen) renderPlayerSettingsMenu();
 
   const v = $("#videoEl");
   const lowLat = $("#lowLatencyChk").checked;
@@ -4601,7 +4747,7 @@ function loadStreamSource(idx, fromAuto = false) {
 
   destroyPlayerEngines();
   v.volume = Number($("#volSlider").value);
-  v.playbackRate = Number($("#speedSelect").value);
+  v.playbackRate = playerSpeed;
 
   if (autoDiscover && activeSources.length > 1) {
     const tokenForTimeout = s.tokenId;
@@ -4627,10 +4773,15 @@ function loadStreamSource(idx, fromAuto = false) {
       streaming: {
         delay: { liveDelay: lowLat ? 6 : 12 },
         gaps: { jumpGaps: true, jumpLargeGaps: true, smallGapLimit: 2.5, enableStallFix: true },
+        text: { defaultEnabled: false },
         ...(hasClearKey ? { protection: { ignoreEmeEncryptedEvent: true } } : {})
       }
     });
     dashInstance.initialize(v, undefined, true);
+    try {
+      const ttml = $("#videoTtmlDiv");
+      if (ttml) dashInstance.attachTTMLRenderingDiv(ttml);
+    } catch {}
     if (hasClearKey) {
       const kidHex = secret.kid;
       const keyHex = secret.key;
@@ -4654,15 +4805,19 @@ function loadStreamSource(idx, fromAuto = false) {
     dashInstance.on(dashjs.MediaPlayer.events.STREAM_INITIALIZED, () => {
       $("#stageLoader").classList.remove("show");
       const reps = dashInstance.getRepresentationsByType("video") || [];
-      const opts = ['<option value="-1">Auto</option>'].concat(
-        reps.map((r, i) => `<option value="${r.absoluteIndex ?? i}">${r.height ? r.height + "p" : "Track " + (i+1)} (${(r.bandwidth/1e6).toFixed(1)}M)</option>`)
+      playerQualities = [{ index: -1, label: "Auto" }].concat(
+        reps.map((r, i) => ({
+          index: r.absoluteIndex ?? i,
+          label: `${r.height ? r.height + "p" : "Track " + (i + 1)} (${(r.bandwidth / 1e6).toFixed(1)}M)`
+        }))
       );
-      $("#qualitySelect").innerHTML = opts.join("");
       const atracks = dashInstance.getTracksFor("audio") || [];
-      if (atracks.length > 1) {
-        $("#audioSelect").style.display = "inline-block";
-        $("#audioSelect").innerHTML = atracks.map((t, i) => `<option value="${i}">${t.lang ? t.lang.toUpperCase() : "Audio " + (i+1)}</option>`).join("");
-      }
+      playerAudioTracks = atracks.map((t, i) => ({
+        index: i,
+        label: t.lang ? t.lang.toUpperCase() : "Audio " + (i + 1)
+      }));
+      updatePlayerSettingsIndicator();
+      if (playerSettingsOpen) renderPlayerSettingsMenu();
     });
     dashInstance.on(dashjs.MediaPlayer.events.ERROR, () => {
       clearTimeout(loadWatchdogTimer);
@@ -4679,18 +4834,24 @@ function loadStreamSource(idx, fromAuto = false) {
     hlsInstance.on(Hls.Events.MANIFEST_PARSED, (_e, data) => {
       $("#stageLoader").classList.remove("show");
       const lvls = data.levels || [];
-      const opts = ['<option value="-1">Auto</option>'].concat(
-        lvls.map((l, i) => `<option value="${i}">${l.height ? l.height + "p" : "Level " + (i+1)} (${(l.bitrate/1e6).toFixed(1)}M)</option>`)
+      playerQualities = [{ index: -1, label: "Auto" }].concat(
+        lvls.map((l, i) => ({
+          index: i,
+          label: `${l.height ? l.height + "p" : "Level " + (i + 1)} (${(l.bitrate / 1e6).toFixed(1)}M)`
+        }))
       );
-      $("#qualitySelect").innerHTML = opts.join("");
+      updatePlayerSettingsIndicator();
+      if (playerSettingsOpen) renderPlayerSettingsMenu();
       v.play().catch(() => {});
     });
     hlsInstance.on(Hls.Events.AUDIO_TRACKS_UPDATED, (_e, data) => {
       const tracks = data.audioTracks || [];
-      if (tracks.length > 1) {
-        $("#audioSelect").style.display = "inline-block";
-        $("#audioSelect").innerHTML = tracks.map((t, i) => `<option value="${i}">${esc(t.name || t.lang || "Track " + (i+1))}</option>`).join("");
-      }
+      playerAudioTracks = tracks.map((t, i) => ({
+        index: i,
+        label: t.name || t.lang || "Track " + (i + 1)
+      }));
+      updatePlayerSettingsIndicator();
+      if (playerSettingsOpen) renderPlayerSettingsMenu();
     });
     hlsInstance.on(Hls.Events.ERROR, (_e, data) => {
       if (!data.fatal) return;
@@ -4720,6 +4881,8 @@ function openPlayer(match, streams) {
   autoDiscover = true;
   triedAuto = new Set([defaultIdx]);
   playbackConfirmed = false;
+  playerSpeed = 1;
+  setPlayerSettingsOpen(false);
 
   $("#playerMatchTitle").textContent = match.event_name || eventName(match);
   $("#tabSources").textContent = `Servers (${streams.length})`;
@@ -4764,6 +4927,7 @@ function closePlayer() {
   clearTimeout(loadWatchdogTimer);
   loadWatchdogTimer = null;
   clearInterval(telemetryTimer);
+  setPlayerSettingsOpen(false);
   destroyPlayerEngines();
   if (playerChatRoom && playerChatRoom !== hubChatRoom) {
     leaveChatRoom(playerChatRoom);
@@ -4928,10 +5092,18 @@ function loadTileStream(slot) {
         streaming: {
           delay: { liveDelay: 6 },
           gaps: { jumpGaps: true, jumpLargeGaps: true, smallGapLimit: 2.5, enableStallFix: true },
+          text: { defaultEnabled: false },
           ...(hasClearKey ? { protection: { ignoreEmeEncryptedEvent: true } } : {})
         }
       });
       player.initialize(video, undefined, true);
+      try {
+        const ttmlDiv = tile.querySelector(".ttml-layer");
+        if (ttmlDiv) {
+          ttmlDiv.innerHTML = "";
+          player.attachTTMLRenderingDiv(ttmlDiv);
+        }
+      } catch {}
       if (hasClearKey) {
         const kidHex = secret.kid, keyHex = secret.key;
         player.addResponseInterceptor(async response => {
@@ -5049,6 +5221,7 @@ function renderMultiViewGrid() {
       </div>
       <div class="mv-stage">
         <video muted playsinline controlsList="nodownload noplaybackrate"></video>
+        <div class="ttml-layer" aria-hidden="true"></div>
         <div class="mv-watermark">
           <img src="https://i.ibb.co/BTM5dLF/sportssnap-logo.png" alt="Sports Snap" referrerpolicy="no-referrer" onerror="this.style.display='none'">
           <span class="mv-proto">LIVE</span>
@@ -5267,10 +5440,146 @@ function startTelemetry() {
 
 function scheduleHideTransport() {
   $("#transportOverlay").classList.remove("hidden");
+  $("#stageWatermark")?.classList.remove("dim");
   clearTimeout(hideTimer);
+  if (playerSettingsOpen) return;
   hideTimer = setTimeout(() => {
-    if (!$("#videoEl").paused) $("#transportOverlay").classList.add("hidden");
+    if (!$("#videoEl").paused && !playerSettingsOpen) {
+      $("#transportOverlay").classList.add("hidden");
+      $("#stageWatermark")?.classList.add("dim");
+    }
   }, 3200);
+}
+
+function updatePlayerSettingsIndicator() {
+  const activeQ = playerQualities.find(q => q.index === playerSelectedQuality)?.label || "Auto";
+  const shortQ = playerSelectedQuality === -1 ? "Auto" : (activeQ.split(" ")[0] || activeQ);
+  const lbl = $("#playerSettingsLabel");
+  if (lbl) lbl.textContent = shortQ;
+  const dot = $("#playerSettingsDot");
+  if (dot) dot.classList.toggle("show", playerSpeed !== 1 || playerSelectedQuality !== -1);
+  const cue = $("#stagePlayCue");
+  if (cue) {
+    const showCue = $("#videoEl")?.paused && !$("#stageLoader")?.classList.contains("show") && !$("#stageError")?.classList.contains("show") && !playerSettingsOpen;
+    cue.classList.toggle("show", Boolean(showCue));
+  }
+}
+
+function applyPlayerQuality(idx) {
+  playerSelectedQuality = idx;
+  if (hlsInstance) hlsInstance.currentLevel = idx;
+  else if (dashInstance) {
+    dashInstance.updateSettings({ streaming: { abr: { autoSwitchBitrate: { video: idx === -1 } } } });
+    if (idx !== -1) dashInstance.setRepresentationForTypeByIndex("video", idx);
+  }
+  const chosen = playerQualities.find(q => q.index === idx);
+  showToast(`Quality: ${chosen ? chosen.label : "Auto"}`);
+  updatePlayerSettingsIndicator();
+}
+
+function applyPlayerAudio(idx) {
+  playerSelectedAudio = idx;
+  if (hlsInstance) hlsInstance.audioTrack = idx;
+  else if (dashInstance) {
+    const tr = dashInstance.getTracksFor("audio");
+    if (tr?.[idx]) dashInstance.setCurrentTrack(tr[idx]);
+  }
+  updatePlayerSettingsIndicator();
+}
+
+function applyPlayerSpeed(spd) {
+  playerSpeed = spd;
+  const v = $("#videoEl");
+  if (v) v.playbackRate = spd;
+  updatePlayerSettingsIndicator();
+}
+
+function applyPlayerFit(mode) {
+  playerAspectFit = mode;
+  $$("#fitButtons .fit-btn").forEach(x => x.classList.toggle("active", x.dataset.fit === mode));
+  const v = $("#videoEl");
+  if (v) v.className = mode === "cover" ? "fit-cover" : mode === "16:9" ? "fit-16-9" : mode === "4:3" ? "fit-4-3" : "";
+}
+
+function renderPlayerSettingsMenu() {
+  const menu = $("#playerSettingsMenu");
+  if (!menu) return;
+  const activeQ = playerQualities.find(q => q.index === playerSelectedQuality)?.label || "Auto";
+  const shortQ = playerSelectedQuality === -1 ? "Auto" : (activeQ.split(" ")[0] || activeQ);
+  const activeAudio = playerAudioTracks.length > 0 ? (playerAudioTracks.find(a => a.index === playerSelectedAudio)?.label || "Default") : "Default";
+  const fitLabel = playerAspectFit === "contain" ? "Fit" : playerAspectFit === "cover" ? "Fill" : playerAspectFit;
+
+  if (playerSettingsPane === "main") {
+    menu.innerHTML = `<div class="ps-list">
+      <button type="button" class="ps-row" data-ps-pane="quality" data-settings-item="quality">
+        <span class="ps-row-left"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="4" y1="21" x2="4" y2="14"/><line x1="4" y1="10" x2="4" y2="3"/><line x1="12" y1="21" x2="12" y2="12"/><line x1="12" y1="8" x2="12" y2="3"/><line x1="20" y1="21" x2="20" y2="16"/><line x1="20" y1="12" x2="20" y2="3"/><line x1="1" y1="14" x2="7" y2="14"/><line x1="9" y1="8" x2="15" y2="8"/><line x1="17" y1="16" x2="23" y2="16"/></svg><span>Quality</span></span>
+        <span class="ps-row-val"><span>${esc(shortQ)}</span><span>›</span></span>
+      </button>
+      <button type="button" class="ps-row" data-ps-pane="speed" data-settings-item="speed">
+        <span class="ps-row-left"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 14l4-4"/><path d="M3.34 19a10 10 0 1 1 17.32 0"/></svg><span>Playback Speed</span></span>
+        <span class="ps-row-val"><span>${playerSpeed}x</span><span>›</span></span>
+      </button>
+      <button type="button" class="ps-row" data-ps-pane="audio" data-settings-item="audio">
+        <span class="ps-row-left"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M2 10v3"/><path d="M6 6v11"/><path d="M10 3v18"/><path d="M14 8v7"/><path d="M18 5v13"/><path d="M22 10v3"/></svg><span>Audio</span></span>
+        <span class="ps-row-val"><span>${esc(activeAudio)}</span><span>›</span></span>
+      </button>
+      <button type="button" class="ps-row" data-ps-pane="fit" data-settings-item="fit">
+        <span class="ps-row-left"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="5" width="20" height="14" rx="2"/></svg><span>Screen Fit</span></span>
+        <span class="ps-row-val"><span>${esc(fitLabel)}</span><span>›</span></span>
+      </button>
+    </div>`;
+    menu.querySelectorAll("[data-ps-pane]").forEach(btn => {
+      btn.onclick = () => {
+        playerSettingsPane = btn.dataset.psPane;
+        renderPlayerSettingsMenu();
+      };
+    });
+    return;
+  }
+
+  const titles = { quality: "Video Quality", speed: "Playback Speed", audio: "Audio Track", fit: "Screen Fit" };
+  let itemsHtml = "";
+  if (playerSettingsPane === "quality") {
+    itemsHtml = playerQualities.map(q => `<button type="button" class="ps-opt ${q.index === playerSelectedQuality ? "active" : ""}" data-ps-q="${q.index}"><span>${esc(q.label)}</span>${q.index === playerSelectedQuality ? '<span class="ps-check">✓</span>' : ""}</button>`).join("");
+  } else if (playerSettingsPane === "speed") {
+    itemsHtml = [0.5, 0.75, 1, 1.25, 1.5, 2].map(spd => `<button type="button" class="ps-opt ${playerSpeed === spd ? "active" : ""}" data-ps-spd="${spd}"><span>${spd === 1 ? "1x (Normal)" : spd + "x"}</span>${playerSpeed === spd ? '<span class="ps-check">✓</span>' : ""}</button>`).join("");
+  } else if (playerSettingsPane === "audio") {
+    if (playerAudioTracks.length > 0) {
+      itemsHtml = playerAudioTracks.map(a => `<button type="button" class="ps-opt ${a.index === playerSelectedAudio ? "active" : ""}" data-ps-a="${a.index}"><span>${esc(a.label)}</span>${a.index === playerSelectedAudio ? '<span class="ps-check">✓</span>' : ""}</button>`).join("");
+    } else {
+      itemsHtml = `<div class="ps-opt active"><span>Default Stream Audio</span><span class="ps-check">✓</span></div>`;
+    }
+  } else if (playerSettingsPane === "fit") {
+    const fits = [["contain", "Fit (Original)"], ["cover", "Fill Screen"], ["16:9", "16:9"], ["4:3", "4:3"]];
+    itemsHtml = fits.map(([m, label]) => `<button type="button" class="ps-opt ${playerAspectFit === m ? "active" : ""}" data-ps-fit="${m}"><span>${label}</span>${playerAspectFit === m ? '<span class="ps-check">✓</span>' : ""}</button>`).join("");
+  }
+
+  menu.innerHTML = `<button type="button" class="ps-back" id="psBackBtn">‹ ${titles[playerSettingsPane] || "Back"}</button><div class="ps-list">${itemsHtml}</div>`;
+  const backBtn = menu.querySelector("#psBackBtn");
+  if (backBtn) backBtn.onclick = () => { playerSettingsPane = "main"; renderPlayerSettingsMenu(); };
+  menu.querySelectorAll("[data-ps-q]").forEach(b => { b.onclick = () => { applyPlayerQuality(Number(b.dataset.psQ)); playerSettingsPane = "main"; renderPlayerSettingsMenu(); }; });
+  menu.querySelectorAll("[data-ps-spd]").forEach(b => { b.onclick = () => { applyPlayerSpeed(Number(b.dataset.psSpd)); playerSettingsPane = "main"; renderPlayerSettingsMenu(); }; });
+  menu.querySelectorAll("[data-ps-a]").forEach(b => { b.onclick = () => { applyPlayerAudio(Number(b.dataset.psA)); playerSettingsPane = "main"; renderPlayerSettingsMenu(); }; });
+  menu.querySelectorAll("[data-ps-fit]").forEach(b => { b.onclick = () => { applyPlayerFit(b.dataset.psFit); playerSettingsPane = "main"; renderPlayerSettingsMenu(); }; });
+}
+
+function setPlayerSettingsOpen(open, pane = "main") {
+  playerSettingsOpen = Boolean(open);
+  playerSettingsPane = pane;
+  const menu = $("#playerSettingsMenu");
+  const btn = $("#playerSettingsBtn");
+  if (menu) menu.classList.toggle("open", playerSettingsOpen);
+  if (btn) {
+    btn.classList.toggle("active", playerSettingsOpen);
+    btn.setAttribute("aria-expanded", playerSettingsOpen ? "true" : "false");
+  }
+  if (playerSettingsOpen) {
+    renderPlayerSettingsMenu();
+    scheduleHideTransport();
+  } else {
+    scheduleHideTransport();
+  }
+  updatePlayerSettingsIndicator();
 }
 
 function captureSnapshot() {
@@ -5463,10 +5772,10 @@ $("#listViewBtn").onclick = () => { viewMode = "list"; $("#listViewBtn").classLi
 
 // Player Controls Wiring
 const videoEl = $("#videoEl");
-videoEl.onplay = () => { $("#playPauseBtn").textContent = "❚❚"; $("#stageLoader").classList.remove("show"); confirmPlaybackWorking(); scheduleHideTransport(); };
-videoEl.onpause = () => { $("#playPauseBtn").textContent = "▶"; $("#transportOverlay").classList.remove("hidden"); };
-videoEl.onwaiting = () => $("#stageLoader").classList.add("show");
-videoEl.oncanplay = () => { $("#stageLoader").classList.remove("show"); confirmPlaybackWorking(); };
+videoEl.onplay = () => { $("#playPauseBtn").textContent = "❚❚"; $("#stageLoader").classList.remove("show"); confirmPlaybackWorking(); scheduleHideTransport(); updatePlayerSettingsIndicator(); };
+videoEl.onpause = () => { $("#playPauseBtn").textContent = "▶"; $("#transportOverlay").classList.remove("hidden"); updatePlayerSettingsIndicator(); };
+videoEl.onwaiting = () => { $("#stageLoader").classList.add("show"); updatePlayerSettingsIndicator(); };
+videoEl.oncanplay = () => { $("#stageLoader").classList.remove("show"); confirmPlaybackWorking(); updatePlayerSettingsIndicator(); };
 videoEl.onerror = () => {
   const cur = activeSources[activeSourceIndex];
   if (cur && detectProtocol(cur) === "DIRECT") {
@@ -5475,10 +5784,15 @@ videoEl.onerror = () => {
     $("#stageLoader").classList.remove("show");
     $("#stageErrorMsg").textContent = "Unable to play this server. Wait a few seconds or change server below.";
     $("#stageError").classList.add("show");
+    updatePlayerSettingsIndicator();
   }
 };
-videoEl.onclick = () => videoEl.paused ? videoEl.play().catch(() => {}) : videoEl.pause();
+videoEl.onclick = () => {
+  if (playerSettingsOpen) { setPlayerSettingsOpen(false); return; }
+  videoEl.paused ? videoEl.play().catch(() => {}) : videoEl.pause();
+};
 videoEl.ondblclick = () => $("#fsBtn").click();
+$("#stagePlayCue").onclick = () => { videoEl.play().catch(() => {}); };
 
 $("#videoStage").onmousemove = scheduleHideTransport;
 $("#playPauseBtn").onclick = () => videoEl.paused ? videoEl.play().catch(() => {}) : videoEl.pause();
@@ -5492,23 +5806,17 @@ $("#liveJumpBtn").onclick = () => {
   else if (videoEl.seekable.length) videoEl.currentTime = videoEl.seekable.end(videoEl.seekable.length - 1);
   videoEl.play().catch(() => {});
 };
-$("#speedSelect").onchange = e => { videoEl.playbackRate = Number(e.target.value); };
-$("#qualitySelect").onchange = e => {
-  const idx = Number(e.target.value);
-  if (hlsInstance) hlsInstance.currentLevel = idx;
-  else if (dashInstance) {
-    dashInstance.updateSettings({ streaming: { abr: { autoSwitchBitrate: { video: idx === -1 } } } });
-    if (idx !== -1) dashInstance.setRepresentationForTypeByIndex("video", idx);
-  }
+$("#playerSettingsBtn").onclick = e => {
+  e.stopPropagation();
+  setPlayerSettingsOpen(!playerSettingsOpen, "main");
 };
-$("#audioSelect").onchange = e => {
-  const idx = Number(e.target.value);
-  if (hlsInstance) hlsInstance.audioTrack = idx;
-  else if (dashInstance) {
-    const tr = dashInstance.getTracksFor("audio");
-    if (tr?.[idx]) dashInstance.setCurrentTrack(tr[idx]);
-  }
-};
+document.addEventListener("pointerdown", e => {
+  if (!playerSettingsOpen) return;
+  const menu = $("#playerSettingsMenu");
+  const btn = $("#playerSettingsBtn");
+  if (menu?.contains(e.target) || btn?.contains(e.target)) return;
+  setPlayerSettingsOpen(false);
+});
 $("#snapBtn").onclick = captureSnapshot;
 $("#fsBtn").onclick = () => document.fullscreenElement ? document.exitFullscreen() : $("#videoStage").requestFullscreen().catch(() => {});
 $("#pipBtn").onclick = () => document.pictureInPictureElement ? document.exitPictureInPicture() : videoEl.requestPictureInPicture().catch(() => showToast("PiP unavailable"));
@@ -5523,11 +5831,7 @@ $("#playerOverlay").onclick = e => { if (e.target === $("#playerOverlay")) close
 $$(".panel-tab").forEach(t => t.onclick = () => setPane(t.dataset.pane));
 
 $$("#fitButtons .fit-btn").forEach(b => {
-  b.onclick = () => {
-    $$("#fitButtons .fit-btn").forEach(x => x.classList.remove("active"));
-    b.classList.add("active");
-    videoEl.className = b.dataset.fit === "cover" ? "fit-cover" : b.dataset.fit === "16:9" ? "fit-16-9" : b.dataset.fit === "4:3" ? "fit-4-3" : "";
-  };
+  b.onclick = () => applyPlayerFit(b.dataset.fit || "contain");
 });
 
 $("#brightSlider").oninput = e => { picture.brightness = Number(e.target.value); $("#valBright").textContent = picture.brightness + "%"; updateVideoFilter(); };
@@ -5679,7 +5983,10 @@ document.addEventListener("keydown", e => {
     if (e.key === "/") { e.preventDefault(); $("#searchInput").focus(); }
     return;
   }
-  if (e.key === "Escape" && !document.fullscreenElement) closePlayer();
+  if (e.key === "Escape") {
+    if (playerSettingsOpen) { setPlayerSettingsOpen(false); return; }
+    if (!document.fullscreenElement) closePlayer();
+  }
   else if (e.key === " " || e.key.toLowerCase() === "k") { e.preventDefault(); $("#playPauseBtn").click(); }
   else if (e.key.toLowerCase() === "m") $("#muteBtn").click();
   else if (e.key.toLowerCase() === "f") $("#fsBtn").click();

@@ -85,6 +85,7 @@ const MultiViewTile: React.FC<MultiViewTileProps> = ({
   const [reloadNonce, setReloadNonce] = useState(0);
 
   const videoRef = useRef<HTMLVideoElement>(null);
+  const ttmlRef = useRef<HTMLDivElement>(null);
   const hlsRef = useRef<Hls | null>(null);
   const dashRef = useRef<dashjs.MediaPlayerClass | null>(null);
   const watchdogRef = useRef<number | null>(null);
@@ -123,6 +124,9 @@ const MultiViewTile: React.FC<MultiViewTileProps> = ({
         // ignore reset error
       }
       dashRef.current = null;
+    }
+    if (ttmlRef.current) {
+      ttmlRef.current.innerHTML = '';
     }
     const v = videoRef.current;
     if (v) {
@@ -218,6 +222,9 @@ const MultiViewTile: React.FC<MultiViewTileProps> = ({
               smallGapLimit: 2.5,
               enableStallFix: true,
             },
+            text: {
+              defaultEnabled: false,
+            },
             ...(hasClearKey
               ? { protection: { ignoreEmeEncryptedEvent: true } }
               : {}),
@@ -225,6 +232,13 @@ const MultiViewTile: React.FC<MultiViewTileProps> = ({
         });
 
         player.initialize(video, undefined as unknown as string, true);
+        if (ttmlRef.current) {
+          try {
+            player.attachTTMLRenderingDiv(ttmlRef.current);
+          } catch {
+            // ignore TTML attach errors
+          }
+        }
 
         if (hasClearKey && secret.kid && secret.key) {
           const kidHex = secret.kid;
@@ -472,6 +486,11 @@ const MultiViewTile: React.FC<MultiViewTileProps> = ({
           onCanPlay={() => setIsBuffering(false)}
           onWaiting={() => setIsBuffering(true)}
           className="w-full h-full object-contain cursor-pointer"
+        />
+        <div
+          ref={ttmlRef}
+          className="pointer-events-none [&_*]:pointer-events-none"
+          aria-hidden="true"
         />
 
         {/* Subtle Corner Watermark */}

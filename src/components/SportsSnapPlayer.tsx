@@ -2,9 +2,15 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import Hls from 'hls.js';
 import * as dashjs from 'dashjs';
 import {
+  AlertTriangle,
+  AudioLines,
   Camera,
+  Check,
+  ChevronLeft,
+  ChevronRight,
   Columns2,
   Eye,
+  Gauge,
   Maximize2,
   MessageSquare,
   Minimize2,
@@ -12,8 +18,10 @@ import {
   PictureInPicture2,
   Play,
   Radio,
+  RefreshCw,
   RotateCcw,
   RotateCw,
+  Settings,
   Share2,
   ShieldCheck,
   SlidersHorizontal,
@@ -21,8 +29,6 @@ import {
   Volume2,
   VolumeX,
   X,
-  AlertTriangle,
-  RefreshCw,
 } from 'lucide-react';
 import {
   AspectFitMode,
@@ -116,6 +122,8 @@ export const SportsSnapPlayer: React.FC<SportsSnapPlayerProps> = ({
 
   // UI & Fullscreen
   const [controlsVisible, setControlsVisible] = useState(true);
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const [settingsPane, setSettingsPane] = useState<'main' | 'quality' | 'audio' | 'speed' | 'fit'>('main');
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [reloadNonce, setReloadNonce] = useState(0);
 
@@ -130,7 +138,10 @@ export const SportsSnapPlayer: React.FC<SportsSnapPlayerProps> = ({
   });
 
   const stageRef = useRef<HTMLDivElement>(null);
+  const settingsMenuRef = useRef<HTMLDivElement>(null);
+  const settingsBtnRef = useRef<HTMLButtonElement>(null);
   const videoRef = useRef<HTMLVideoElement>(null);
+  const ttmlRef = useRef<HTMLDivElement>(null);
   const hlsRef = useRef<Hls | null>(null);
   const dashRef = useRef<dashjs.MediaPlayerClass | null>(null);
   const hideTimerRef = useRef<number | null>(null);
@@ -148,6 +159,8 @@ export const SportsSnapPlayer: React.FC<SportsSnapPlayerProps> = ({
     setActiveTab('sources');
     setStreamError(null);
     setPlaybackRate(1);
+    setSettingsOpen(false);
+    setSettingsPane('main');
     setReloadNonce(0);
     autoDiscoverRef.current = true;
     triedAutoRef.current = new Set([defaultIdx]);
@@ -190,12 +203,43 @@ export const SportsSnapPlayer: React.FC<SportsSnapPlayerProps> = ({
   const scheduleHideControls = useCallback(() => {
     setControlsVisible(true);
     if (hideTimerRef.current) window.clearTimeout(hideTimerRef.current);
+    if (settingsOpen) return;
     hideTimerRef.current = window.setTimeout(() => {
       if (videoRef.current && !videoRef.current.paused) {
         setControlsVisible(false);
       }
     }, 3200);
-  }, []);
+  }, [settingsOpen]);
+
+  useEffect(() => {
+    if (settingsOpen) {
+      setControlsVisible(true);
+      if (hideTimerRef.current) window.clearTimeout(hideTimerRef.current);
+    } else {
+      scheduleHideControls();
+    }
+  }, [settingsOpen, scheduleHideControls]);
+
+  useEffect(() => {
+    if (!settingsOpen) return;
+    const onPointerDown = (e: MouseEvent | TouchEvent) => {
+      const target = e.target as Node | null;
+      if (
+        settingsMenuRef.current?.contains(target) ||
+        settingsBtnRef.current?.contains(target)
+      ) {
+        return;
+      }
+      setSettingsOpen(false);
+      setSettingsPane('main');
+    };
+    document.addEventListener('mousedown', onPointerDown);
+    document.addEventListener('touchstart', onPointerDown, { passive: true });
+    return () => {
+      document.removeEventListener('mousedown', onPointerDown);
+      document.removeEventListener('touchstart', onPointerDown);
+    };
+  }, [settingsOpen]);
 
   const destroyInstances = useCallback(() => {
     if (hlsRef.current) {
@@ -209,6 +253,9 @@ export const SportsSnapPlayer: React.FC<SportsSnapPlayerProps> = ({
         // ignore reset error
       }
       dashRef.current = null;
+    }
+    if (ttmlRef.current) {
+      ttmlRef.current.innerHTML = '';
     }
     const video = videoRef.current;
     if (video) {
@@ -298,6 +345,9 @@ export const SportsSnapPlayer: React.FC<SportsSnapPlayerProps> = ({
               smallGapLimit: 2.5,
               enableStallFix: true,
             },
+            text: {
+              defaultEnabled: false,
+            },
             ...(hasClearKey
               ? {
                   protection: {
@@ -309,6 +359,13 @@ export const SportsSnapPlayer: React.FC<SportsSnapPlayerProps> = ({
         });
 
         player.initialize(video, undefined as unknown as string, true);
+        if (ttmlRef.current) {
+          try {
+            player.attachTTMLRenderingDiv(ttmlRef.current);
+          } catch {
+            // ignore TTML attach errors on unsupported streams
+          }
+        }
 
         if (hasClearKey && secret.kid && secret.key) {
           const kidHex = secret.kid;
@@ -734,6 +791,11 @@ export const SportsSnapPlayer: React.FC<SportsSnapPlayerProps> = ({
       if (tag === 'INPUT' || tag === 'SELECT' || tag === 'TEXTAREA') return;
 
       if (e.key === 'Escape') {
+        if (settingsOpen) {
+          setSettingsOpen(false);
+          setSettingsPane('main');
+          return;
+        }
         if (document.fullscreenElement) return;
         onClose();
       } else if (e.key === ' ' || e.key.toLowerCase() === 'k') {
@@ -759,6 +821,7 @@ export const SportsSnapPlayer: React.FC<SportsSnapPlayerProps> = ({
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [
     match,
+    settingsOpen,
     onClose,
     togglePlay,
     toggleMute,
@@ -784,9 +847,23 @@ export const SportsSnapPlayer: React.FC<SportsSnapPlayerProps> = ({
           ? 'object-fill aspect-[4/3]'
           : 'object-contain';
 
+  const activeQualityLabel =
+    qualities.find((q) => q.index === selectedQuality)?.label || 'Auto';
+  const shortQualityLabel =
+    selectedQuality === -1
+      ? 'Auto'
+      : activeQualityLabel.split(' ')[0] || activeQualityLabel;
+  const activeAudioLabel =
+    audioTracks.length > 0
+      ? audioTracks.find((a) => a.index === selectedAudio)?.label || 'Default'
+      : 'Default';
+  const activeFitLabel =
+    aspectMode === 'contain' ? 'Fit' : aspectMode === 'cover' ? 'Fill' : aspectMode;
+  const hasCustomSettings = playbackRate !== 1 || selectedQuality !== -1;
+
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/85 backdrop-blur-md p-2 sm:p-4"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/85 backdrop-blur-md p-1.5 sm:p-4"
       role="dialog"
       aria-modal="true"
       aria-label={`Sports Snap Player — ${match.event_name || eventName(match)}`}
@@ -796,13 +873,15 @@ export const SportsSnapPlayer: React.FC<SportsSnapPlayerProps> = ({
     >
       <div
         className={`flex flex-col w-full bg-[#0b1324] border border-[#1c2b4a] rounded-xl overflow-hidden shadow-2xl transition-all duration-200 ${
-          theaterMode ? 'max-w-[1440px] h-[94vh]' : 'max-w-[1240px] max-h-[94vh]'
+          theaterMode
+            ? 'max-w-[1440px] h-[95dvh] sm:h-[94vh]'
+            : 'max-w-[1240px] h-[95dvh] lg:h-auto lg:max-h-[94vh]'
         }`}
       >
         {/* Branded Sports Snap Player Header */}
-        <header className="flex items-center justify-between gap-4 px-4 py-3 bg-[#0f1a30] border-b border-[#1c2b4a]">
-          <div className="flex items-center gap-3 min-w-0">
-            <div className="flex items-center gap-2 shrink-0">
+        <header className="flex items-center justify-between gap-2 sm:gap-4 px-2.5 py-2 sm:px-4 sm:py-3 bg-[#0f1a30] border-b border-[#1c2b4a] shrink-0">
+          <div className="flex items-center gap-2 sm:gap-3 min-w-0">
+            <div className="flex items-center gap-1.5 shrink-0">
               <img
                 src={BRAND_LOGO_URL}
                 alt="Sports Snap"
@@ -812,13 +891,13 @@ export const SportsSnapPlayer: React.FC<SportsSnapPlayerProps> = ({
                   const fb = e.currentTarget.nextElementSibling as HTMLElement | null;
                   if (fb) fb.style.display = 'inline-flex';
                 }}
-                className="h-9 sm:h-10 w-auto object-contain"
+                className="h-7 sm:h-9 w-auto object-contain"
               />
               <span
                 style={{ display: 'none' }}
-                className="items-center gap-2 font-display text-xl font-bold tracking-tight text-white whitespace-nowrap"
+                className="items-center gap-2 font-display text-lg sm:text-xl font-bold tracking-tight text-white whitespace-nowrap"
               >
-                <span className="inline-flex h-8 w-8 items-center justify-center rounded-md bg-[#2563eb] text-white">
+                <span className="inline-flex h-7 w-7 sm:h-8 sm:w-8 items-center justify-center rounded-md bg-[#2563eb] text-white">
                   <svg
                     viewBox="0 0 24 24"
                     className="w-4 h-4 fill-current"
@@ -827,7 +906,7 @@ export const SportsSnapPlayer: React.FC<SportsSnapPlayerProps> = ({
                     <path d="M13 2L4 14h6l-1 8 9-12h-6l1-8z" />
                   </svg>
                 </span>
-                <span>Sports Snap</span>
+                <span className="hidden sm:inline">Sports Snap</span>
               </span>
             </div>
 
@@ -836,11 +915,11 @@ export const SportsSnapPlayer: React.FC<SportsSnapPlayerProps> = ({
             </span>
 
             <div className="min-w-0">
-              <h2 className="text-sm font-semibold text-[#f1f6ff] truncate">
+              <h2 className="text-xs sm:text-sm font-semibold text-[#f1f6ff] truncate">
                 {match.event_name || eventName(match)}
               </h2>
-              <div className="flex items-center gap-2 text-xs text-[#8fa6cb] truncate">
-                <span className="inline-flex items-center gap-1.5 text-[#f87171] font-medium">
+              <div className="flex items-center gap-1.5 sm:gap-2 text-[11px] sm:text-xs text-[#8fa6cb] truncate">
+                <span className="inline-flex items-center gap-1 text-[#f87171] font-medium shrink-0">
                   <span className="w-1.5 h-1.5 rounded-full bg-[#ef4444]" />
                   LIVE
                 </span>
@@ -848,28 +927,33 @@ export const SportsSnapPlayer: React.FC<SportsSnapPlayerProps> = ({
                 <span className="truncate">
                   {activeSource?.channel_name || `Channel ${activeIndex + 1}`}
                 </span>
-                <span aria-hidden="true">·</span>
-                <span className="font-mono text-[11px]">{telemetry.protocol}</span>
+                <span aria-hidden="true" className="hidden sm:inline">
+                  ·
+                </span>
+                <span className="font-mono text-[11px] hidden sm:inline">
+                  {telemetry.protocol}
+                </span>
                 <span aria-hidden="true">·</span>
                 <span
                   data-player-watching
                   className="inline-flex items-center gap-1 font-mono text-[11px] tabular-nums text-[#60a5fa] shrink-0"
                 >
                   <Eye className="w-3 h-3" />
-                  <span>{formatWatchCount(watchingCount)} watching</span>
+                  <span>{formatWatchCount(watchingCount)}</span>
+                  <span className="hidden sm:inline">watching</span>
                 </span>
               </div>
             </div>
           </div>
 
-          <div className="flex items-center gap-1.5 shrink-0">
+          <div className="flex items-center gap-1 sm:gap-1.5 shrink-0">
             {onOpenMultiView && (
               <button
                 type="button"
                 onClick={() => onOpenMultiView(match)}
                 title="Open in Multi-View"
                 aria-label="Open in Multi-View"
-                className="h-9 px-2.5 rounded-lg border border-[#22355a] bg-[#14223e] text-[#dbeafe] hover:text-white hover:border-[#3b82f6]/60 transition-colors inline-flex items-center gap-1.5 text-xs font-medium whitespace-nowrap cursor-pointer"
+                className="h-8 w-8 sm:h-9 sm:w-auto sm:px-2.5 rounded-lg border border-[#22355a] bg-[#14223e] text-[#dbeafe] hover:text-white hover:border-[#3b82f6]/60 transition-colors inline-flex items-center justify-center gap-1.5 text-xs font-medium whitespace-nowrap cursor-pointer"
               >
                 <Columns2 className="w-3.5 h-3.5 text-[#60a5fa]" />
                 <span className="hidden md:inline">Multi-View</span>
@@ -880,7 +964,7 @@ export const SportsSnapPlayer: React.FC<SportsSnapPlayerProps> = ({
               onClick={() => shareMatch(match, onNotify)}
               title="Share Match"
               aria-label="Share Match"
-              className="h-9 px-2.5 rounded-lg border border-[#22355a] bg-[#14223e] text-[#dbeafe] hover:text-white hover:border-[#3b82f6]/60 transition-colors inline-flex items-center gap-1.5 text-xs font-medium whitespace-nowrap cursor-pointer"
+              className="h-8 w-8 sm:h-9 sm:w-auto sm:px-2.5 rounded-lg border border-[#22355a] bg-[#14223e] text-[#dbeafe] hover:text-white hover:border-[#3b82f6]/60 transition-colors inline-flex items-center justify-center gap-1.5 text-xs font-medium whitespace-nowrap cursor-pointer"
             >
               <Share2 className="w-3.5 h-3.5 text-[#60a5fa]" />
               <span className="hidden md:inline">Share</span>
@@ -892,7 +976,8 @@ export const SportsSnapPlayer: React.FC<SportsSnapPlayerProps> = ({
                 setReloadNonce((n) => n + 1);
               }}
               title="Reload Stream"
-              className="h-9 px-2.5 rounded-lg border border-[#22355a] bg-[#14223e] text-[#dbeafe] hover:text-white hover:border-[#3b82f6]/60 transition-colors inline-flex items-center gap-1.5 text-xs font-medium whitespace-nowrap cursor-pointer"
+              aria-label="Reload Stream"
+              className="h-8 w-8 sm:h-9 sm:w-auto sm:px-2.5 rounded-lg border border-[#22355a] bg-[#14223e] text-[#dbeafe] hover:text-white hover:border-[#3b82f6]/60 transition-colors inline-flex items-center justify-center gap-1.5 text-xs font-medium whitespace-nowrap cursor-pointer"
             >
               <RefreshCw className="w-3.5 h-3.5" />
               <span className="hidden md:inline">Reload</span>
@@ -901,7 +986,7 @@ export const SportsSnapPlayer: React.FC<SportsSnapPlayerProps> = ({
               type="button"
               onClick={togglePiP}
               title="Picture-in-Picture (P)"
-              className="h-9 w-9 rounded-lg border border-[#22355a] bg-[#14223e] text-[#dbeafe] hover:text-white hover:border-[#3b82f6]/60 transition-colors grid place-items-center"
+              className="h-8 w-8 sm:h-9 sm:w-9 rounded-lg border border-[#22355a] bg-[#14223e] text-[#dbeafe] hover:text-white hover:border-[#3b82f6]/60 transition-colors hidden sm:grid place-items-center"
               aria-label="Picture in Picture"
             >
               <PictureInPicture2 className="w-4 h-4" />
@@ -924,7 +1009,7 @@ export const SportsSnapPlayer: React.FC<SportsSnapPlayerProps> = ({
               onClick={onClose}
               title="Close Player (Esc)"
               aria-label="Close Player"
-              className="h-9 w-9 rounded-lg border border-[#22355a] bg-[#14223e] text-[#dbeafe] hover:text-white hover:bg-[#ef4444]/20 hover:border-[#ef4444]/50 transition-colors grid place-items-center"
+              className="h-8 w-8 sm:h-9 sm:w-9 rounded-lg border border-[#22355a] bg-[#14223e] text-[#dbeafe] hover:text-white hover:bg-[#ef4444]/20 hover:border-[#ef4444]/50 transition-colors grid place-items-center"
             >
               <X className="w-4 h-4" />
             </button>
@@ -933,10 +1018,10 @@ export const SportsSnapPlayer: React.FC<SportsSnapPlayerProps> = ({
 
         {/* Player Body: Video Stage + Controls Side Panel */}
         <div
-          className={`grid min-h-0 flex-1 ${
+          className={`flex flex-col lg:grid min-h-0 flex-1 ${
             theaterMode
-              ? 'grid-cols-1 lg:grid-cols-[1fr_340px]'
-              : 'grid-cols-1 lg:grid-cols-[1fr_320px]'
+              ? 'lg:grid-cols-[1fr_340px]'
+              : 'lg:grid-cols-[1fr_320px]'
           }`}
         >
           {/* Video Stage */}
@@ -944,9 +1029,9 @@ export const SportsSnapPlayer: React.FC<SportsSnapPlayerProps> = ({
             ref={stageRef}
             onMouseMove={scheduleHideControls}
             onMouseLeave={() => {
-              if (isPlaying) setControlsVisible(false);
+              if (isPlaying && !settingsOpen) setControlsVisible(false);
             }}
-            className="relative bg-black flex items-center justify-center aspect-video lg:aspect-auto lg:min-h-[460px] select-none overflow-hidden"
+            className="relative w-full bg-black flex items-center justify-center aspect-video shrink-0 lg:aspect-auto lg:min-h-[460px] select-none overflow-hidden"
           >
             <video
               ref={videoRef}
@@ -954,7 +1039,14 @@ export const SportsSnapPlayer: React.FC<SportsSnapPlayerProps> = ({
               controlsList="nodownload noplaybackrate"
               onContextMenu={(e) => e.preventDefault()}
               onDragStart={(e) => e.preventDefault()}
-              onClick={togglePlay}
+              onClick={() => {
+                if (settingsOpen) {
+                  setSettingsOpen(false);
+                  setSettingsPane('main');
+                  return;
+                }
+                togglePlay();
+              }}
               onDoubleClick={toggleFullscreen}
               onPlay={() => {
                 setIsPlaying(true);
@@ -981,11 +1073,18 @@ export const SportsSnapPlayer: React.FC<SportsSnapPlayerProps> = ({
               }}
               className={`w-full h-full ${videoFitClass}`}
             />
+            <div
+              ref={ttmlRef}
+              className="pointer-events-none [&_*]:pointer-events-none"
+              aria-hidden="true"
+            />
 
             {/* Top-left Sports Snap stage watermark */}
             <div
-              className={`pointer-events-none absolute top-3 left-3 flex items-center gap-2.5 px-3 py-1.5 rounded-md bg-black/70 backdrop-blur-sm border border-white/15 transition-opacity duration-200 ${
-                controlsVisible ? 'opacity-95' : 'opacity-60'
+              className={`pointer-events-none absolute top-2.5 left-2.5 sm:top-3 sm:left-3 flex items-center gap-2 px-2 py-1 sm:px-2.5 sm:py-1.5 rounded-md bg-black/65 backdrop-blur-sm border border-white/15 transition-opacity duration-200 ${
+                controlsVisible || !isPlaying
+                  ? 'opacity-95'
+                  : 'opacity-0 sm:opacity-55'
               }`}
             >
               <img
@@ -997,15 +1096,15 @@ export const SportsSnapPlayer: React.FC<SportsSnapPlayerProps> = ({
                   const fb = e.currentTarget.nextElementSibling as HTMLElement | null;
                   if (fb) fb.style.display = 'inline';
                 }}
-                className="h-6 sm:h-7 w-auto object-contain"
+                className="h-4 sm:h-6 w-auto object-contain"
               />
               <span
                 style={{ display: 'none' }}
-                className="font-display text-sm font-bold tracking-wider text-white uppercase"
+                className="font-display text-xs sm:text-sm font-bold tracking-wider text-white uppercase"
               >
                 Sports Snap
               </span>
-              <span className="text-[11px] font-mono text-[#94a0b4] tabular-nums">
+              <span className="text-[10px] sm:text-[11px] font-mono text-[#94a0b4] tabular-nums">
                 {telemetry.resolution !== '—' ? telemetry.resolution : telemetry.protocol}
               </span>
             </div>
@@ -1022,11 +1121,23 @@ export const SportsSnapPlayer: React.FC<SportsSnapPlayerProps> = ({
               </div>
             )}
 
+            {/* Center Play Cue when paused */}
+            {!isPlaying && !isBuffering && !streamError && !settingsOpen && (
+              <button
+                type="button"
+                onClick={togglePlay}
+                aria-label="Play stream"
+                className="absolute inset-0 m-auto h-12 w-12 sm:h-14 sm:w-14 rounded-full bg-black/70 hover:bg-[#2563eb] border border-white/25 backdrop-blur-sm text-white grid place-items-center shadow-xl transition-colors cursor-pointer"
+              >
+                <Play className="w-5 h-5 sm:w-6 sm:h-6 fill-current ml-0.5" />
+              </button>
+            )}
+
             {/* Buffering spinner */}
             {isBuffering && !streamError && (
               <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center bg-black/50 px-4 text-center">
-                <div className="w-10 h-10 rounded-full border-2 border-white/20 border-t-[#3b82f6] animate-spin" />
-                <span className="mt-3 text-xs font-semibold text-white/95">
+                <div className="w-9 h-9 sm:w-10 sm:h-10 rounded-full border-2 border-white/20 border-t-[#3b82f6] animate-spin" />
+                <span className="mt-2.5 text-xs font-semibold text-white/95">
                   Connecting to Sports Snap feed…
                 </span>
                 <span className="mt-1 text-[11px] text-[#dbeafe] max-w-xs">
@@ -1037,12 +1148,12 @@ export const SportsSnapPlayer: React.FC<SportsSnapPlayerProps> = ({
 
             {/* Stream Error Overlay */}
             {streamError && (
-              <div className="absolute inset-0 flex flex-col items-center justify-center bg-[#060b16]/92 p-6 text-center">
-                <AlertTriangle className="w-9 h-9 text-[#f59e0b] mb-3" />
-                <h3 className="text-base font-semibold text-white mb-1">
+              <div className="absolute inset-0 flex flex-col items-center justify-center bg-[#060b16]/92 p-4 sm:p-6 text-center">
+                <AlertTriangle className="w-8 h-8 sm:w-9 sm:h-9 text-[#f59e0b] mb-2.5" />
+                <h3 className="text-sm sm:text-base font-semibold text-white mb-1">
                   Stream Unavailable
                 </h3>
-                <p className="text-sm text-[#8fa6cb] max-w-md mb-4">
+                <p className="text-xs sm:text-sm text-[#8fa6cb] max-w-md mb-4">
                   {streamError}
                 </p>
                 <div className="flex flex-wrap items-center justify-center gap-2.5">
@@ -1072,17 +1183,212 @@ export const SportsSnapPlayer: React.FC<SportsSnapPlayerProps> = ({
               </div>
             )}
 
-            {/* Custom Transport & Advanced Controls Overlay */}
+            {/* Compact 2-Level Settings Popover (Quality, Speed, Audio, Frame Fit) */}
+            {settingsOpen && (
+              <div
+                ref={settingsMenuRef}
+                data-player-settings-menu
+                role="menu"
+                aria-label="Player settings"
+                className="absolute right-2.5 bottom-14 sm:right-4 sm:bottom-16 z-30 w-[232px] sm:w-[258px] max-h-[calc(100%-64px)] flex flex-col rounded-xl bg-[#080f1e]/95 backdrop-blur-md border border-white/15 shadow-2xl overflow-hidden text-xs text-white"
+              >
+                {settingsPane === 'main' ? (
+                  <div className="py-1 overflow-y-auto">
+                    <button
+                      type="button"
+                      onClick={() => setSettingsPane('quality')}
+                      data-settings-item="quality"
+                      className="w-full px-3 py-2 flex items-center justify-between gap-2 hover:bg-white/10 transition-colors cursor-pointer"
+                    >
+                      <span className="flex items-center gap-2 text-[#dbeafe]">
+                        <SlidersHorizontal className="w-3.5 h-3.5 text-[#60a5fa]" />
+                        <span>Quality</span>
+                      </span>
+                      <span className="flex items-center gap-1 font-mono text-[11px] text-[#9cb3d6] truncate max-w-[115px]">
+                        <span className="truncate">{shortQualityLabel}</span>
+                        <ChevronRight className="w-3.5 h-3.5 shrink-0" />
+                      </span>
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => setSettingsPane('speed')}
+                      data-settings-item="speed"
+                      className="w-full px-3 py-2 flex items-center justify-between gap-2 hover:bg-white/10 transition-colors cursor-pointer"
+                    >
+                      <span className="flex items-center gap-2 text-[#dbeafe]">
+                        <Gauge className="w-3.5 h-3.5 text-[#60a5fa]" />
+                        <span>Playback Speed</span>
+                      </span>
+                      <span className="flex items-center gap-1 font-mono text-[11px] text-[#9cb3d6]">
+                        <span>{playbackRate}x</span>
+                        <ChevronRight className="w-3.5 h-3.5 shrink-0" />
+                      </span>
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => setSettingsPane('audio')}
+                      data-settings-item="audio"
+                      className="w-full px-3 py-2 flex items-center justify-between gap-2 hover:bg-white/10 transition-colors cursor-pointer"
+                    >
+                      <span className="flex items-center gap-2 text-[#dbeafe]">
+                        <AudioLines className="w-3.5 h-3.5 text-[#60a5fa]" />
+                        <span>Audio</span>
+                      </span>
+                      <span className="flex items-center gap-1 font-mono text-[11px] text-[#9cb3d6] truncate max-w-[115px]">
+                        <span className="truncate">{activeAudioLabel}</span>
+                        <ChevronRight className="w-3.5 h-3.5 shrink-0" />
+                      </span>
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => setSettingsPane('fit')}
+                      data-settings-item="fit"
+                      className="w-full px-3 py-2 flex items-center justify-between gap-2 hover:bg-white/10 transition-colors cursor-pointer"
+                    >
+                      <span className="flex items-center gap-2 text-[#dbeafe]">
+                        <Tv className="w-3.5 h-3.5 text-[#60a5fa]" />
+                        <span>Screen Fit</span>
+                      </span>
+                      <span className="flex items-center gap-1 font-mono text-[11px] text-[#9cb3d6]">
+                        <span>{activeFitLabel}</span>
+                        <ChevronRight className="w-3.5 h-3.5 shrink-0" />
+                      </span>
+                    </button>
+                  </div>
+                ) : (
+                  <div className="flex flex-col min-h-0">
+                    <button
+                      type="button"
+                      onClick={() => setSettingsPane('main')}
+                      className="px-3 py-2 border-b border-white/10 flex items-center gap-1.5 text-[11px] font-semibold text-[#dbeafe] hover:bg-white/10 transition-colors shrink-0 cursor-pointer"
+                    >
+                      <ChevronLeft className="w-3.5 h-3.5" />
+                      <span>
+                        {settingsPane === 'quality'
+                          ? 'Video Quality'
+                          : settingsPane === 'speed'
+                            ? 'Playback Speed'
+                            : settingsPane === 'audio'
+                              ? 'Audio Track'
+                              : 'Screen Fit'}
+                      </span>
+                    </button>
+
+                    <div className="py-1 overflow-y-auto min-h-0">
+                      {settingsPane === 'quality' &&
+                        qualities.map((q) => {
+                          const active = q.index === selectedQuality;
+                          return (
+                            <button
+                              key={q.index}
+                              type="button"
+                              onClick={() => {
+                                handleQualityChange(q.index);
+                                setSettingsPane('main');
+                              }}
+                              className={`w-full px-3 py-1.5 flex items-center justify-between gap-2 text-left hover:bg-white/10 transition-colors cursor-pointer ${
+                                active ? 'text-[#93c5fd] font-semibold' : 'text-white/90'
+                              }`}
+                            >
+                              <span className="font-mono text-[11px] truncate">{q.label}</span>
+                              {active && <Check className="w-3.5 h-3.5 text-[#60a5fa] shrink-0" />}
+                            </button>
+                          );
+                        })}
+
+                      {settingsPane === 'speed' &&
+                        SPEEDS.map((spd) => {
+                          const active = playbackRate === spd;
+                          return (
+                            <button
+                              key={spd}
+                              type="button"
+                              onClick={() => {
+                                setPlaybackRate(spd);
+                                setSettingsPane('main');
+                              }}
+                              className={`w-full px-3 py-1.5 flex items-center justify-between gap-2 text-left hover:bg-white/10 transition-colors cursor-pointer ${
+                                active ? 'text-[#93c5fd] font-semibold' : 'text-white/90'
+                              }`}
+                            >
+                              <span className="font-mono text-[11px]">
+                                {spd === 1 ? '1x (Normal)' : `${spd}x`}
+                              </span>
+                              {active && <Check className="w-3.5 h-3.5 text-[#60a5fa] shrink-0" />}
+                            </button>
+                          );
+                        })}
+
+                      {settingsPane === 'audio' &&
+                        (audioTracks.length > 0 ? (
+                          audioTracks.map((a) => {
+                            const active = a.index === selectedAudio;
+                            return (
+                              <button
+                                key={a.index}
+                                type="button"
+                                onClick={() => {
+                                  handleAudioChange(a.index);
+                                  setSettingsPane('main');
+                                }}
+                                className={`w-full px-3 py-1.5 flex items-center justify-between gap-2 text-left hover:bg-white/10 transition-colors cursor-pointer ${
+                                  active ? 'text-[#93c5fd] font-semibold' : 'text-white/90'
+                                }`}
+                              >
+                                <span className="truncate text-[11px]">{a.label}</span>
+                                {active && <Check className="w-3.5 h-3.5 text-[#60a5fa] shrink-0" />}
+                              </button>
+                            );
+                          })
+                        ) : (
+                          <div className="px-3 py-2 flex items-center justify-between text-[11px] text-[#93c5fd]">
+                            <span>Default Stream Audio</span>
+                            <Check className="w-3.5 h-3.5 text-[#60a5fa] shrink-0" />
+                          </div>
+                        ))}
+
+                      {settingsPane === 'fit' &&
+                        (['contain', 'cover', '16:9', '4:3'] as AspectFitMode[]).map((mode) => {
+                          const active = aspectMode === mode;
+                          const label =
+                            mode === 'contain' ? 'Fit (Original)' : mode === 'cover' ? 'Fill Screen' : mode;
+                          return (
+                            <button
+                              key={mode}
+                              type="button"
+                              onClick={() => {
+                                setAspectMode(mode);
+                                setSettingsPane('main');
+                              }}
+                              className={`w-full px-3 py-1.5 flex items-center justify-between gap-2 text-left hover:bg-white/10 transition-colors cursor-pointer ${
+                                active ? 'text-[#93c5fd] font-semibold' : 'text-white/90'
+                              }`}
+                            >
+                              <span className="font-mono text-[11px]">{label}</span>
+                              {active && <Check className="w-3.5 h-3.5 text-[#60a5fa] shrink-0" />}
+                            </button>
+                          );
+                        })}
+                    </div>
+                  </div>
+                )}
+              </div>
+            )}
+
+            {/* Custom Transport & Compact Controls Overlay */}
             <div
-              className={`absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/95 via-black/75 to-transparent pt-10 pb-3 px-3 sm:px-4 transition-opacity duration-200 ${
-                controlsVisible || !isPlaying
+              className={`absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/95 via-black/75 to-transparent pt-8 sm:pt-10 pb-2 sm:pb-3 px-2.5 sm:px-4 transition-opacity duration-200 ${
+                controlsVisible || !isPlaying || settingsOpen
                   ? 'opacity-100'
                   : 'opacity-0 pointer-events-none'
               }`}
             >
               {/* Seek / Buffer Bar */}
-              <div className="group relative flex items-center h-4 mb-2 cursor-pointer">
-                <div className="relative w-full h-1.5 rounded-full bg-white/20 overflow-hidden group-hover:h-2 transition-all">
+              <div className="group relative flex items-center h-5 sm:h-4 mb-1 sm:mb-2 cursor-pointer">
+                <div className="relative w-full h-1 sm:h-1.5 rounded-full bg-white/20 overflow-hidden group-hover:h-2 transition-all">
                   <div
                     className="absolute inset-y-0 left-0 bg-white/30"
                     style={{ width: `${bufferedPct}%` }}
@@ -1110,15 +1416,15 @@ export const SportsSnapPlayer: React.FC<SportsSnapPlayerProps> = ({
                 />
               </div>
 
-              {/* Main Bottom Control Bar */}
-              <div className="flex flex-wrap items-center justify-between gap-2">
+              {/* Single-Row Compact Bottom Control Bar */}
+              <div className="flex items-center justify-between gap-1.5 sm:gap-2">
                 {/* Left Transport Controls */}
-                <div className="flex items-center gap-1.5 sm:gap-2">
+                <div className="flex items-center gap-0.5 sm:gap-1.5 min-w-0">
                   <button
                     type="button"
                     onClick={togglePlay}
                     aria-label={isPlaying ? 'Pause' : 'Play'}
-                    className="h-9 w-9 rounded-lg bg-white/10 hover:bg-white/20 text-white grid place-items-center transition-colors"
+                    className="h-8 w-8 sm:h-9 sm:w-9 rounded-lg bg-white/10 hover:bg-white/20 text-white grid place-items-center transition-colors shrink-0 cursor-pointer"
                   >
                     {isPlaying ? (
                       <Pause className="w-4 h-4 fill-current" />
@@ -1132,7 +1438,7 @@ export const SportsSnapPlayer: React.FC<SportsSnapPlayerProps> = ({
                     onClick={() => seekBy(-10)}
                     title="Rewind 10s (J)"
                     aria-label="Rewind 10 seconds"
-                    className="h-9 w-9 rounded-lg hover:bg-white/15 text-white/90 grid place-items-center transition-colors"
+                    className="h-8 w-8 sm:h-9 sm:w-9 rounded-lg hover:bg-white/15 text-white/90 grid place-items-center transition-colors shrink-0 cursor-pointer"
                   >
                     <RotateCcw className="w-4 h-4" />
                   </button>
@@ -1142,18 +1448,18 @@ export const SportsSnapPlayer: React.FC<SportsSnapPlayerProps> = ({
                     onClick={() => seekBy(10)}
                     title="Forward 10s (L)"
                     aria-label="Forward 10 seconds"
-                    className="h-9 w-9 rounded-lg hover:bg-white/15 text-white/90 grid place-items-center transition-colors"
+                    className="h-8 w-8 sm:h-9 sm:w-9 rounded-lg hover:bg-white/15 text-white/90 grid place-items-center transition-colors shrink-0 cursor-pointer"
                   >
                     <RotateCw className="w-4 h-4" />
                   </button>
 
                   {/* Volume */}
-                  <div className="flex items-center gap-1.5 ml-1">
+                  <div className="flex items-center gap-1.5 sm:ml-0.5 shrink-0">
                     <button
                       type="button"
                       onClick={toggleMute}
                       aria-label={isMuted ? 'Unmute' : 'Mute'}
-                      className="h-9 w-9 rounded-lg hover:bg-white/15 text-white/90 grid place-items-center transition-colors"
+                      className="h-8 w-8 sm:h-9 sm:w-9 rounded-lg hover:bg-white/15 text-white/90 grid place-items-center transition-colors cursor-pointer"
                     >
                       {isMuted || volume === 0 ? (
                         <VolumeX className="w-4 h-4 text-[#f87171]" />
@@ -1173,7 +1479,7 @@ export const SportsSnapPlayer: React.FC<SportsSnapPlayerProps> = ({
                         setVolume(v);
                         if (v > 0 && isMuted) setIsMuted(false);
                       }}
-                      className="ss-range w-16 sm:w-20"
+                      className="ss-range hidden sm:block w-16 md:w-20"
                     />
                   </div>
 
@@ -1183,7 +1489,7 @@ export const SportsSnapPlayer: React.FC<SportsSnapPlayerProps> = ({
                       type="button"
                       onClick={jumpToLive}
                       title="Jump to Live Edge"
-                      className={`ml-1 h-7 px-2.5 rounded text-[11px] font-mono font-semibold inline-flex items-center gap-1.5 transition-colors whitespace-nowrap ${
+                      className={`ml-0.5 sm:ml-1 h-7 px-2 sm:px-2.5 rounded text-[10px] sm:text-[11px] font-mono font-semibold inline-flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                         behindLive
                           ? 'bg-white/15 text-white/80 hover:bg-[#ef4444] hover:text-white'
                           : 'bg-[#ef4444]/20 text-[#fca5a5] border border-[#ef4444]/40'
@@ -1197,83 +1503,67 @@ export const SportsSnapPlayer: React.FC<SportsSnapPlayerProps> = ({
                       {behindLive ? 'Go Live' : 'LIVE'}
                     </button>
                   ) : (
-                    <span className="ml-1 text-xs font-mono text-white/80 tabular-nums whitespace-nowrap">
+                    <span className="ml-1 text-[11px] sm:text-xs font-mono text-white/80 tabular-nums whitespace-nowrap shrink-0">
                       {formatPlayerTime(currentTime)} / {formatPlayerTime(duration)}
                     </span>
                   )}
                 </div>
 
                 {/* Right Utility Controls */}
-                <div className="flex items-center gap-1.5">
+                <div className="flex items-center gap-1 sm:gap-1.5 shrink-0">
                   <button
                     type="button"
                     onClick={captureSnap}
                     title="Snap Frame (S)"
                     aria-label="Capture frame snapshot"
-                    className="h-8 px-2.5 rounded-lg bg-white/10 hover:bg-white/20 text-white text-xs font-medium inline-flex items-center gap-1.5 transition-colors whitespace-nowrap"
+                    className="h-8 w-8 sm:w-auto sm:px-2.5 rounded-lg bg-white/10 hover:bg-white/20 text-white text-xs font-medium inline-flex items-center justify-center gap-1.5 transition-colors whitespace-nowrap cursor-pointer"
                   >
                     <Camera className="w-3.5 h-3.5" />
                     <span className="hidden sm:inline">Snap</span>
                   </button>
 
-                  {/* Speed Select */}
-                  <select
-                    aria-label="Playback speed"
-                    value={playbackRate}
-                    onChange={(e) => setPlaybackRate(Number(e.target.value))}
-                    className="h-8 px-2 rounded-lg bg-white/10 hover:bg-white/20 text-white text-xs font-mono border border-white/10 outline-none cursor-pointer"
+                  <button
+                    ref={settingsBtnRef}
+                    type="button"
+                    data-player-settings-btn
+                    onClick={() => {
+                      setSettingsOpen((open) => {
+                        if (!open) setSettingsPane('main');
+                        return !open;
+                      });
+                    }}
+                    title="Playback Settings (Quality, Speed, Audio)"
+                    aria-label="Playback settings"
+                    aria-expanded={settingsOpen}
+                    aria-haspopup="menu"
+                    className={`relative h-8 w-8 sm:w-auto sm:px-2.5 rounded-lg border text-xs font-medium inline-flex items-center justify-center gap-1.5 transition-colors whitespace-nowrap cursor-pointer ${
+                      settingsOpen
+                        ? 'bg-[#2563eb]/30 border-[#3b82f6]/60 text-white'
+                        : 'bg-white/10 hover:bg-white/20 border-white/10 text-white'
+                    }`}
                   >
-                    {SPEEDS.map((spd) => (
-                      <option key={spd} value={spd} className="bg-[#0b1324] text-white">
-                        {spd}x
-                      </option>
-                    ))}
-                  </select>
-
-                  {/* Quality Select */}
-                  <select
-                    aria-label="Video quality"
-                    value={selectedQuality}
-                    onChange={(e) => handleQualityChange(Number(e.target.value))}
-                    className="h-8 max-w-[118px] px-2 rounded-lg bg-white/10 hover:bg-white/20 text-white text-xs font-mono border border-white/10 outline-none cursor-pointer truncate"
-                  >
-                    {qualities.map((q) => (
-                      <option
-                        key={q.index}
-                        value={q.index}
-                        className="bg-[#0b1324] text-white"
-                      >
-                        {q.label}
-                      </option>
-                    ))}
-                  </select>
-
-                  {/* Audio Track Select (when multiple exist) */}
-                  {audioTracks.length > 1 && (
-                    <select
-                      aria-label="Audio track"
-                      value={selectedAudio}
-                      onChange={(e) => handleAudioChange(Number(e.target.value))}
-                      className="h-8 max-w-[100px] px-2 rounded-lg bg-white/10 hover:bg-white/20 text-white text-xs border border-white/10 outline-none cursor-pointer truncate"
-                    >
-                      {audioTracks.map((a) => (
-                        <option
-                          key={a.index}
-                          value={a.index}
-                          className="bg-[#0b1324] text-white"
-                        >
-                          {a.label}
-                        </option>
-                      ))}
-                    </select>
-                  )}
+                    <Settings
+                      className={`w-4 h-4 transition-transform duration-200 ${
+                        settingsOpen ? 'rotate-45' : ''
+                      }`}
+                    />
+                    <span className="hidden md:inline font-mono text-[11px] text-[#dbeafe]">
+                      {shortQualityLabel}
+                    </span>
+                    {hasCustomSettings && (
+                      <span
+                        aria-hidden="true"
+                        className="absolute top-1 right-1 w-1.5 h-1.5 rounded-full bg-[#3b82f6]"
+                      />
+                    )}
+                  </button>
 
                   <button
                     type="button"
                     onClick={toggleFullscreen}
                     title="Fullscreen (F)"
                     aria-label={isFullscreen ? 'Exit Fullscreen' : 'Fullscreen'}
-                    className="h-8 w-8 rounded-lg bg-white/10 hover:bg-white/20 text-white grid place-items-center transition-colors"
+                    className="h-8 w-8 sm:h-9 sm:w-9 rounded-lg bg-white/10 hover:bg-white/20 text-white grid place-items-center transition-colors cursor-pointer"
                   >
                     {isFullscreen ? (
                       <Minimize2 className="w-4 h-4" />
@@ -1287,7 +1577,7 @@ export const SportsSnapPlayer: React.FC<SportsSnapPlayerProps> = ({
           </div>
 
           {/* Right/Bottom Advanced Controls, Live Chat & Channels Panel */}
-          <aside className="bg-[#0a1222] border-t lg:border-t-0 lg:border-l border-[#1c2b4a] flex flex-col min-h-0 max-h-[340px] lg:max-h-none">
+          <aside className="bg-[#0a1222] border-t lg:border-t-0 lg:border-l border-[#1c2b4a] flex flex-col flex-1 min-h-0 lg:flex-none">
             {/* Segmented Tab Switcher */}
             <div className="p-2.5 border-b border-[#1c2b4a] bg-[#0f1a30] shrink-0">
               <div className="grid grid-cols-3 gap-1 p-1 rounded-lg bg-[#070d1a] border border-[#1c2b4a]">
