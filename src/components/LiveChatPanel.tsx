@@ -123,6 +123,8 @@ export const LiveChatPanel: React.FC<LiveChatPanelProps> = ({
     isAdmin: false,
     isSuperAdmin: false,
     role: null,
+    authMethod: null,
+    passcodeConfigured: null,
     pendingInviteRole: null,
   });
   const [adminModalOpen, setAdminModalOpen] = useState(false);

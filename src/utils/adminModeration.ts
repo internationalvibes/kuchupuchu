@@ -11,6 +11,7 @@ import {
   serverTimestamp,
   setDoc,
   Timestamp,
+  WriteBatch,
   writeBatch,
 } from 'firebase/firestore';
 import {
@@ -50,7 +51,68 @@ export interface AdminSessionState {
   isAdmin: boolean;
   isSuperAdmin: boolean;
   role: AdminRoleType | null;
+  authMethod: 'google' | 'passcode' | null;
+  passcodeConfigured: boolean | null;
   pendingInviteRole: 'admin' | 'moderator' | null;
+}
+
+// Held strictly in JS memory (never written to localStorage/sessionStorage)
+let inMemoryPasscodeProof: string | null = null;
+let cachedPasscodeConfigured: boolean | null = null;
+let cachedGoogleState: {
+  authReady: boolean;
+  user: User | null;
+  role: AdminRoleType | null;
+  isSuper: boolean;
+  pendingInviteRole: 'admin' | 'moderator' | null;
+} = {
+  authReady: false,
+  user: null,
+  role: null,
+  isSuper: false,
+  pendingInviteRole: null,
+};
+
+const sessionListeners = new Set<(state: AdminSessionState) => void>();
+
+function buildSessionState(): AdminSessionState {
+  const googleAdmin = cachedGoogleState.role !== null;
+  const passcodeAdmin = inMemoryPasscodeProof !== null;
+  const effectiveRole: AdminRoleType | null =
+    cachedGoogleState.role ?? (passcodeAdmin ? 'super_admin' : null);
+
+  return {
+    authReady: cachedGoogleState.authReady,
+    user: cachedGoogleState.user,
+    isAdmin: googleAdmin || passcodeAdmin,
+    isSuperAdmin:
+      cachedGoogleState.isSuper ||
+      cachedGoogleState.role === 'super_admin' ||
+      passcodeAdmin,
+    role: effectiveRole,
+    authMethod: googleAdmin ? 'google' : passcodeAdmin ? 'passcode' : null,
+    passcodeConfigured: cachedPasscodeConfigured,
+    pendingInviteRole: cachedGoogleState.pendingInviteRole,
+  };
+}
+
+function notifySessionListeners(): void {
+  const snap = buildSessionState();
+  for (const listener of sessionListeners) {
+    listener(snap);
+  }
+}
+
+export function isPasscodeAdminActive(): boolean {
+  return inMemoryPasscodeProof !== null;
+}
+
+export function getPasscodeProof(): string | null {
+  return inMemoryPasscodeProof;
+}
+
+export function isGoogleAdminActive(): boolean {
+  return Boolean(auth.currentUser && cachedGoogleState.role !== null);
 }
 
 function generateId(prefix: string): string {
@@ -61,39 +123,231 @@ function generateId(prefix: string): string {
   return `${prefix}_${raw}`.slice(0, 48);
 }
 
+export async function sha256Hex(input: string): Promise<string> {
+  if (typeof crypto !== 'undefined' && crypto.subtle) {
+    const bytes = new TextEncoder().encode(input);
+    const digest = await crypto.subtle.digest('SHA-256', bytes);
+    return Array.from(new Uint8Array(digest))
+      .map((b) => b.toString(16).padStart(2, '0'))
+      .join('');
+  }
+  throw new Error('Secure crypto hashing is unavailable in this browser.');
+}
+
+async function computeClientProof(passcode: string): Promise<string> {
+  return sha256Hex(`sportssnap_v1:${passcode.trim()}`);
+}
+
+function getActorUidForWrite(): string {
+  if (isGoogleAdminActive() && auth.currentUser) {
+    return auth.currentUser.uid;
+  }
+  if (inMemoryPasscodeProof) {
+    return 'passcode_admin';
+  }
+  throw new Error('Admin access required.');
+}
+
+function attachPasscodeProof(
+  batch: WriteBatch,
+  proofId: string,
+  targetId: string
+): void {
+  if (isGoogleAdminActive()) return;
+  if (!inMemoryPasscodeProof) {
+    throw new Error('Admin access required.');
+  }
+  batch.set(doc(db, 'admin_proofs', proofId.slice(0, 140)), {
+    proof: inMemoryPasscodeProof,
+    targetId: targetId.slice(0, 160),
+    createdAt: serverTimestamp(),
+  });
+}
+
 async function writeModLog(
   action: string,
   targetId: string,
   detail: string
 ): Promise<void> {
-  const user = auth.currentUser;
-  if (!user) return;
+  const isGoogle = isGoogleAdminActive();
+  if (!isGoogle && !inMemoryPasscodeProof) return;
+
   const logId = generateId('log');
   const path = `moderation_logs/${logId}`;
+  const actorUid = isGoogle && auth.currentUser ? auth.currentUser.uid : 'passcode_admin';
+  const actorName =
+    isGoogle && auth.currentUser
+      ? (auth.currentUser.displayName || 'Admin').slice(0, 60)
+      : 'Admin';
+
   try {
-    await setDoc(doc(db, 'moderation_logs', logId), {
+    const batch = writeBatch(db);
+    if (!isGoogle) {
+      attachPasscodeProof(batch, `log_${logId}`, logId);
+    }
+    batch.set(doc(db, 'moderation_logs', logId), {
       id: logId,
       action: action.slice(0, 40),
       targetId: targetId.slice(0, 160),
       detail: detail.slice(0, 200),
-      actorUid: user.uid,
-      actorName: (user.displayName || 'Admin').slice(0, 60),
+      actorUid,
+      actorName,
       createdAt: serverTimestamp(),
     });
+    await batch.commit();
   } catch (error) {
     handleFirestoreError(error, OperationType.CREATE, path);
+  }
+}
+
+export async function refreshPasscodeVaultStatus(): Promise<boolean> {
+  try {
+    const snap = await getDoc(doc(db, 'admin_vault_meta', 'status'));
+    const configured = snap.exists() && snap.data().configured === true;
+    cachedPasscodeConfigured = configured;
+    notifySessionListeners();
+    return configured;
+  } catch {
+    return cachedPasscodeConfigured ?? false;
+  }
+}
+
+export async function setupFirstAdminPasscode(passcode: string): Promise<void> {
+  const clean = passcode.trim();
+  if (clean.length < 4 || clean.length > 64) {
+    throw new Error('Passcode must be 4–64 characters long.');
+  }
+  const proof = await computeClientProof(clean);
+  const passHash = await sha256Hex(proof);
+
+  try {
+    const batch = writeBatch(db);
+    batch.set(doc(db, 'admin_vault', 'passcode'), {
+      passHash,
+      updatedAt: serverTimestamp(),
+    });
+    batch.set(doc(db, 'admin_vault_meta', 'status'), {
+      configured: true,
+      updatedAt: serverTimestamp(),
+    });
+    await batch.commit();
+    inMemoryPasscodeProof = proof;
+    cachedPasscodeConfigured = true;
+    notifySessionListeners();
+    await writeModLog('setup_passcode', 'vault', 'Admin passcode configured');
+  } catch (error) {
+    const msg = error instanceof Error ? error.message.toLowerCase() : '';
+    if (msg.includes('permission') || msg.includes('insufficient')) {
+      cachedPasscodeConfigured = true;
+      notifySessionListeners();
+      throw new Error('Admin passcode is already configured. Enter your passcode to unlock.');
+    }
+    handleFirestoreError(error, OperationType.WRITE, 'admin_vault/passcode');
+  }
+}
+
+export async function unlockAdminWithPasscode(passcode: string): Promise<void> {
+  const clean = passcode.trim();
+  if (clean.length < 4 || clean.length > 64) {
+    throw new Error('Enter a valid passcode (4–64 characters).');
+  }
+  const proof = await computeClientProof(clean);
+  const verifyId = generateId('verify');
+
+  try {
+    await setDoc(doc(db, 'admin_proofs', verifyId), {
+      proof,
+      targetId: 'verify',
+      createdAt: serverTimestamp(),
+    });
+    inMemoryPasscodeProof = proof;
+    cachedPasscodeConfigured = true;
+    notifySessionListeners();
+  } catch (error) {
+    const msg = error instanceof Error ? error.message.toLowerCase() : '';
+    if (msg.includes('permission') || msg.includes('insufficient')) {
+      throw new Error('Incorrect Admin Passcode.');
+    }
+    handleFirestoreError(error, OperationType.WRITE, `admin_proofs/${verifyId}`);
+  }
+}
+
+export async function changeAdminPasscode(newPasscode: string): Promise<void> {
+  const clean = newPasscode.trim();
+  if (clean.length < 4 || clean.length > 64) {
+    throw new Error('New passcode must be 4–64 characters long.');
+  }
+  const isGoogle = isGoogleAdminActive();
+  if (!isGoogle && !inMemoryPasscodeProof) {
+    throw new Error('Unlock Admin first before changing passcode.');
+  }
+
+  const newProof = await computeClientProof(clean);
+  const newPassHash = await sha256Hex(newProof);
+
+  try {
+    const batch = writeBatch(db);
+    if (!isGoogle && inMemoryPasscodeProof) {
+      batch.set(doc(db, 'admin_proofs', 'vault_passcode'), {
+        proof: inMemoryPasscodeProof,
+        targetId: 'vault_passcode',
+        createdAt: serverTimestamp(),
+      });
+    }
+    batch.set(doc(db, 'admin_vault', 'passcode'), {
+      passHash: newPassHash,
+      updatedAt: serverTimestamp(),
+    });
+    batch.set(doc(db, 'admin_vault_meta', 'status'), {
+      configured: true,
+      updatedAt: serverTimestamp(),
+    });
+    await batch.commit();
+    if (inMemoryPasscodeProof) {
+      inMemoryPasscodeProof = newProof;
+    }
+    cachedPasscodeConfigured = true;
+    notifySessionListeners();
+    await writeModLog('change_passcode', 'vault', 'Admin passcode updated');
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, 'admin_vault/passcode');
   }
 }
 
 export async function signInAdminWithGoogle(): Promise<User> {
   const provider = new GoogleAuthProvider();
   provider.setCustomParameters({ prompt: 'select_account' });
-  const cred = await signInWithPopup(auth, provider);
-  return cred.user;
+  try {
+    const cred = await signInWithPopup(auth, provider);
+    return cred.user;
+  } catch (err: unknown) {
+    const code =
+      typeof err === 'object' && err !== null && 'code' in err
+        ? String((err as { code?: unknown }).code || '')
+        : '';
+    if (code === 'auth/unauthorized-domain') {
+      throw new Error(
+        'Account sign-in is not authorized on this domain. Use Admin Passcode above for instant access on any site.'
+      );
+    }
+    if (code === 'auth/popup-blocked') {
+      throw new Error(
+        'Sign-in popup was blocked by your browser. Allow popups or use Admin Passcode above.'
+      );
+    }
+    if (code === 'auth/popup-closed-by-user' || code === 'auth/cancelled-popup-request') {
+      throw new Error('Sign-in was canceled. You can also unlock with Admin Passcode above.');
+    }
+    throw err instanceof Error ? err : new Error('Authentication failed. Use Admin Passcode above.');
+  }
 }
 
 export async function signOutAdmin(): Promise<void> {
-  await signOut(auth);
+  inMemoryPasscodeProof = null;
+  notifySessionListeners();
+  if (auth.currentUser) {
+    await signOut(auth);
+  }
 }
 
 export async function claimPendingAdminInvite(): Promise<AdminRoleType | null> {
@@ -122,19 +376,22 @@ export async function claimPendingAdminInvite(): Promise<AdminRoleType | null> {
   }
 }
 
-export function subscribeAdminSession(
-  listener: (state: AdminSessionState) => void
-): () => void {
-  return onAuthStateChanged(auth, async (user) => {
+let authUnsub: (() => void) | null = null;
+
+function ensureAuthSubscription(): void {
+  if (authUnsub) return;
+  void refreshPasscodeVaultStatus();
+
+  authUnsub = onAuthStateChanged(auth, async (user) => {
     if (!user) {
-      listener({
+      cachedGoogleState = {
         authReady: true,
         user: null,
-        isAdmin: false,
-        isSuperAdmin: false,
         role: null,
+        isSuper: false,
         pendingInviteRole: null,
-      });
+      };
+      notifySessionListeners();
       return;
     }
 
@@ -179,15 +436,26 @@ export function subscribeAdminSession(
       // Keep resolved bootstrapped role when Firestore doc lookup fails
     }
 
-    listener({
+    cachedGoogleState = {
       authReady: true,
       user,
-      isAdmin: role !== null,
-      isSuperAdmin: isSuper || role === 'super_admin',
       role,
+      isSuper,
       pendingInviteRole,
-    });
+    };
+    notifySessionListeners();
   });
+}
+
+export function subscribeAdminSession(
+  listener: (state: AdminSessionState) => void
+): () => void {
+  sessionListeners.add(listener);
+  listener(buildSessionState());
+  ensureAuthSubscription();
+  return () => {
+    sessionListeners.delete(listener);
+  };
 }
 
 export async function updateGlobalChatConfig(
@@ -205,9 +473,7 @@ export async function updateGlobalChatConfig(
   >,
   current: ChatGlobalConfig
 ): Promise<void> {
-  const user = auth.currentUser;
-  if (!user) throw new Error('Admin sign-in required.');
-
+  const actorUid = getActorUidForWrite();
   const slowMode = Math.min(
     120,
     Math.max(3, Math.round(next.slowModeSeconds ?? current.slowModeSeconds ?? 3))
@@ -227,17 +493,20 @@ export async function updateGlobalChatConfig(
     pinnedAuthor: (
       next.pinnedAuthor ??
       current.pinnedAuthor ??
-      user.displayName ??
+      auth.currentUser?.displayName ??
       'Admin'
     )
       .trim()
       .slice(0, 24),
     updatedAt: serverTimestamp(),
-    updatedByUid: user.uid,
+    updatedByUid: actorUid,
   };
 
   try {
-    await setDoc(doc(db, 'chat_config', 'global'), payload);
+    const batch = writeBatch(db);
+    attachPasscodeProof(batch, 'cfg_global', 'global');
+    batch.set(doc(db, 'chat_config', 'global'), payload);
+    await batch.commit();
     await writeModLog(
       'update_config',
       'global',
@@ -255,7 +524,10 @@ export async function deleteChatMessageAsAdmin(
 ): Promise<void> {
   const path = `chat_rooms/${roomId}/messages/${messageId}`;
   try {
-    await deleteDoc(doc(db, 'chat_rooms', roomId, 'messages', messageId));
+    const batch = writeBatch(db);
+    attachPasscodeProof(batch, `del_${messageId}`, messageId);
+    batch.delete(doc(db, 'chat_rooms', roomId, 'messages', messageId));
+    await batch.commit();
     await writeModLog(
       'delete_message',
       messageId,
@@ -269,10 +541,11 @@ export async function deleteChatMessageAsAdmin(
 export async function clearRoomMessagesAsAdmin(roomId: string): Promise<number> {
   const path = `chat_rooms/${roomId}/messages`;
   try {
-    const q = query(collection(db, 'chat_rooms', roomId, 'messages'), limit(100));
+    const q = query(collection(db, 'chat_rooms', roomId, 'messages'), limit(99));
     const snap = await getDocs(q);
     if (snap.empty) return 0;
     const batch = writeBatch(db);
+    attachPasscodeProof(batch, `purge_${roomId}`, roomId);
     snap.forEach((docSnap) => batch.delete(docSnap.ref));
     await batch.commit();
     await writeModLog(
@@ -292,8 +565,7 @@ export async function banChatSender(
   reason: string,
   durationMinutes: number | null
 ): Promise<void> {
-  const user = auth.currentUser;
-  if (!user) throw new Error('Admin sign-in required.');
+  const actorUid = getActorUidForWrite();
   if (!/^[a-zA-Z0-9_-]{8,64}$/.test(senderId)) {
     throw new Error('Invalid user sender ID.');
   }
@@ -306,14 +578,17 @@ export async function banChatSender(
 
   const path = `chat_bans/${senderId}`;
   try {
-    await setDoc(doc(db, 'chat_bans', senderId), {
+    const batch = writeBatch(db);
+    attachPasscodeProof(batch, `ban_${senderId}`, senderId);
+    batch.set(doc(db, 'chat_bans', senderId), {
       senderId,
       author: author.trim().slice(0, 24) || 'Fan',
       reason: cleanReason,
-      bannedByUid: user.uid,
+      bannedByUid: actorUid,
       expiresAt,
       createdAt: serverTimestamp(),
     });
+    await batch.commit();
     await writeModLog(
       'ban_user',
       senderId,
@@ -330,7 +605,10 @@ export async function unbanChatSender(
 ): Promise<void> {
   const path = `chat_bans/${senderId}`;
   try {
-    await deleteDoc(doc(db, 'chat_bans', senderId));
+    const batch = writeBatch(db);
+    attachPasscodeProof(batch, `unban_${senderId}`, senderId);
+    batch.delete(doc(db, 'chat_bans', senderId));
+    await batch.commit();
     await writeModLog(
       'unban_user',
       senderId,
@@ -346,7 +624,9 @@ export async function inviteAdminByEmail(
   role: 'admin' | 'moderator'
 ): Promise<void> {
   const user = auth.currentUser;
-  if (!user) throw new Error('Admin sign-in required.');
+  if (!user || !isGoogleAdminActive()) {
+    throw new Error('Verified account sign-in required for email invites.');
+  }
   const cleanEmail = email.trim().toLowerCase();
   if (!/^[a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]{2,}$/.test(cleanEmail)) {
     throw new Error('Enter a valid email address.');
@@ -359,7 +639,7 @@ export async function inviteAdminByEmail(
       invitedByUid: user.uid,
       createdAt: serverTimestamp(),
     });
-    await writeModLog('invite_admin', cleanEmail, `Invited as ${role}`);
+    await writeModLog('invite_admin', 'invite', `Invited as ${role}`);
   } catch (error) {
     handleFirestoreError(error, OperationType.WRITE, path);
   }
@@ -372,7 +652,9 @@ export async function addAdminByUid(
   role: 'admin' | 'moderator'
 ): Promise<void> {
   const user = auth.currentUser;
-  if (!user) throw new Error('Admin sign-in required.');
+  if (!user || !isGoogleAdminActive()) {
+    throw new Error('Verified account sign-in required for Account ID grants.');
+  }
   const cleanUid = uid.trim();
   if (!/^[a-zA-Z0-9_-]{8,128}$/.test(cleanUid)) {
     throw new Error('Enter a valid Account ID.');
@@ -391,7 +673,11 @@ export async function addAdminByUid(
       addedByUid: user.uid,
       createdAt: serverTimestamp(),
     });
-    await writeModLog('add_admin', cleanUid, `Added ${displayName.trim().slice(0, 40) || 'Moderator'} as ${role}`);
+    await writeModLog(
+      'add_admin',
+      cleanUid,
+      `Added ${displayName.trim().slice(0, 40) || 'Moderator'} as ${role}`
+    );
   } catch (error) {
     handleFirestoreError(error, OperationType.WRITE, path);
   }
@@ -465,7 +751,7 @@ export function subscribeAdminsAndInvites(
   onAdmins: (list: AdminRecord[]) => void,
   onInvites: (list: AdminInviteRecord[]) => void
 ): () => void {
-  if (!enabled) {
+  if (!enabled || !isGoogleAdminActive()) {
     onAdmins([]);
     onInvites([]);
     return () => {};

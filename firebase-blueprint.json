@@ -281,6 +281,62 @@
       },
       "required": ["id", "action", "targetId", "detail", "actorUid", "actorName", "createdAt"]
     },
+    "AdminVault": {
+      "title": "AdminVault",
+      "description": "Write-protected server-side admin passcode hash record (never readable by clients).",
+      "type": "object",
+      "properties": {
+        "passHash": {
+          "type": "string",
+          "minLength": 64,
+          "maxLength": 64,
+          "pattern": "^[a-f0-9]{64}$"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["passHash", "updatedAt"]
+    },
+    "AdminVaultMeta": {
+      "title": "AdminVaultMeta",
+      "description": "Non-secret status flag indicating whether the admin passcode has been configured.",
+      "type": "object",
+      "properties": {
+        "configured": {
+          "type": "boolean"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["configured", "updatedAt"]
+    },
+    "AdminProof": {
+      "title": "AdminProof",
+      "description": "Write-only atomic verification record validated inside Firestore security rules.",
+      "type": "object",
+      "properties": {
+        "proof": {
+          "type": "string",
+          "minLength": 64,
+          "maxLength": 64,
+          "pattern": "^[a-f0-9]{64}$"
+        },
+        "targetId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 160
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["proof", "targetId", "createdAt"]
+    },
     "ViewerPresence": {
       "title": "ViewerPresence",
       "description": "Ephemeral active viewer heartbeat record for real-time watch counts.",
@@ -357,6 +413,24 @@
         "$ref": "#/entities/ViewerPresence"
       },
       "description": "Live viewer presence documents used to compute online and per-match watch counts."
+    },
+    "/admin_vault/{vaultId}": {
+      "schema": {
+        "$ref": "#/entities/AdminVault"
+      },
+      "description": "Unreadable server-side admin passcode hash storage."
+    },
+    "/admin_vault_meta/{metaId}": {
+      "schema": {
+        "$ref": "#/entities/AdminVaultMeta"
+      },
+      "description": "Public boolean indicator showing whether the admin passcode has been claimed."
+    },
+    "/admin_proofs/{proofId}": {
+      "schema": {
+        "$ref": "#/entities/AdminProof"
+      },
+      "description": "Write-only atomic proof records verified against AdminVault inside security rules."
     }
   }
 }

@@ -3205,7 +3205,9 @@ const DEFAULT_CHAT_CONFIG = {
 };
 let chatGlobalConfig = { ...DEFAULT_CHAT_CONFIG };
 let selfBanRecord = null;
-let adminSession = { authReady: false, user: null, isAdmin: false, isSuperAdmin: false, role: null, pendingInviteRole: null };
+let inMemoryAdminProofHtml = null;
+let passcodeConfiguredHtml = null;
+let adminSession = { authReady: false, user: null, isAdmin: false, isSuperAdmin: false, role: null, authMethod: null, pendingInviteRole: null };
 let hubReplyTo = null;
 let playerReplyTo = null;
 let openPickerMsgKey = null;
@@ -3460,9 +3462,11 @@ function leaveChatRoom(room) {
 function sendChatText(room, text, opts = {}) {
   const fb = window.__ssFirebase;
   if (!fb) return false;
-  const asAdmin = Boolean(adminSession.isAdmin && adminSession.user);
+  const isGoogleAdmin = Boolean(adminSession.authMethod === "google" && adminSession.user);
+  const passcodeProof = (!isGoogleAdmin && inMemoryAdminProofHtml) ? inMemoryAdminProofHtml : null;
+  const asAdmin = isGoogleAdmin || Boolean(passcodeProof);
   if (!asAdmin && chatGlobalConfig.locked) { showToast("Live chat is locked by an admin."); return false; }
-  if (isSelfCurrentlyBanned()) { showToast(`Muted from chat: ${selfBanRecord?.reason || "Violation"}`); return false; }
+  if (!asAdmin && isSelfCurrentlyBanned()) { showToast(`Muted from chat: ${selfBanRecord?.reason || "Violation"}`); return false; }
 
   const norm = normalizeRoomId(room);
   const cleanAuthor = String(chatDisplayName || "Fan").replace(/[\u0000-\u001F\u007F]/g, "").replace(/\s+/g, " ").trim().slice(0, 24) || "Fan";
@@ -3516,9 +3520,11 @@ function sendChatText(room, text, opts = {}) {
     reactions: {},
     createdAt: fb.serverTimestamp()
   };
-  if (asAdmin) {
+  if (isGoogleAdmin && adminSession.user) {
     payload.isAdmin = true;
     payload.authorUid = adminSession.user.uid;
+  } else if (passcodeProof) {
+    payload.isAdmin = true;
   }
   if (gifUrl) payload.gifUrl = gifUrl;
   if (opts.replyTo && /^[a-zA-Z0-9_-]{8,64}$/.test(opts.replyTo.id)) {
@@ -3530,6 +3536,13 @@ function sendChatText(room, text, opts = {}) {
   }
 
   const batch = fb.writeBatch(fb.db);
+  if (passcodeProof) {
+    batch.set(fb.doc(fb.db, "admin_proofs", `msg_${msgId}`), {
+      proof: passcodeProof,
+      targetId: msgId,
+      createdAt: fb.serverTimestamp()
+    });
+  }
   batch.set(fb.doc(fb.db, "chat_rooms", norm, "messages", msgId), payload);
   batch.set(fb.doc(fb.db, "chat_senders", chatSenderId), {
     senderId: chatSenderId,
@@ -3557,26 +3570,84 @@ function toggleMessageReaction(room, msgId, rxnKey) {
   });
 }
 
+async function sha256HexHtml(str) {
+  const bytes = new TextEncoder().encode(str);
+  const digest = await crypto.subtle.digest("SHA-256", bytes);
+  return Array.from(new Uint8Array(digest)).map(b => b.toString(16).padStart(2, "0")).join("");
+}
+
+function getActorUidHtml() {
+  if (adminSession.authMethod === "google" && adminSession.user) return adminSession.user.uid;
+  if (inMemoryAdminProofHtml) return "passcode_admin";
+  return null;
+}
+
+function attachProofHtml(batch, proofId, targetId) {
+  const fb = window.__ssFirebase;
+  if (!fb) return;
+  if (adminSession.authMethod === "google" && adminSession.user) return;
+  if (!inMemoryAdminProofHtml) throw new Error("Admin unlock required.");
+  batch.set(fb.doc(fb.db, "admin_proofs", String(proofId).slice(0, 140)), {
+    proof: inMemoryAdminProofHtml,
+    targetId: String(targetId).slice(0, 160),
+    createdAt: fb.serverTimestamp()
+  });
+}
+
+function syncAdminEffectiveSessionHtml() {
+  const isGoogle = Boolean(adminSession.user && adminSession.googleRole);
+  const isPass = Boolean(inMemoryAdminProofHtml);
+  adminSession = {
+    ...adminSession,
+    isAdmin: isGoogle || isPass,
+    isSuperAdmin: Boolean(adminSession.googleIsSuper || adminSession.googleRole === "super_admin" || isPass),
+    role: adminSession.googleRole || (isPass ? "super_admin" : null),
+    authMethod: isGoogle ? "google" : isPass ? "passcode" : null
+  };
+  syncChatPolicyDom();
+  renderAllVisibleChats();
+  attachAdminListsIfOpen();
+  renderAdminModalBody();
+}
+
+async function refreshPasscodeVaultStatusHtml() {
+  const fb = window.__ssFirebase;
+  if (!fb) return false;
+  try {
+    const snap = await fb.getDoc(fb.doc(fb.db, "admin_vault_meta", "status"));
+    passcodeConfiguredHtml = snap.exists() && snap.data().configured === true;
+  } catch {
+    passcodeConfiguredHtml = passcodeConfiguredHtml ?? false;
+  }
+  if ($("#adminConsoleOverlay")?.classList.contains("open")) renderAdminModalBody();
+  return passcodeConfiguredHtml;
+}
+
 async function writeModLogHtml(action, targetId, detail) {
   const fb = window.__ssFirebase;
-  if (!fb || !adminSession.user) return;
+  const actorUid = getActorUidHtml();
+  if (!fb || !actorUid) return;
   const logId = genSafeId("log");
   try {
-    await fb.setDoc(fb.doc(fb.db, "moderation_logs", logId), {
+    const batch = fb.writeBatch(fb.db);
+    attachProofHtml(batch, `log_${logId}`, logId);
+    batch.set(fb.doc(fb.db, "moderation_logs", logId), {
       id: logId,
       action: String(action).slice(0, 40),
       targetId: String(targetId).slice(0, 160),
       detail: String(detail).slice(0, 200),
-      actorUid: adminSession.user.uid,
-      actorName: String(adminSession.user.displayName || "Admin").slice(0, 60),
+      actorUid,
+      actorName: String(adminSession.authMethod === "google" ? (adminSession.user?.displayName || "Admin") : "Admin").slice(0, 60),
       createdAt: fb.serverTimestamp()
     });
+    await batch.commit();
   } catch {}
 }
 
 async function saveGlobalConfigHtml(patch, toastText) {
   const fb = window.__ssFirebase;
-  if (!fb || !adminSession.user) return;
+  const actorUid = getActorUidHtml();
+  if (!fb || !actorUid) return;
   const nextWords = (patch.blockedWords ?? chatGlobalConfig.blockedWords ?? []).map(w => String(w).trim().toLowerCase()).filter(w => w.length >= 2 && w.length <= 40).slice(0, 100);
   const payload = {
     locked: patch.locked ?? chatGlobalConfig.locked,
@@ -3585,12 +3656,15 @@ async function saveGlobalConfigHtml(patch, toastText) {
     allowCustomGifUrls: patch.allowCustomGifUrls ?? chatGlobalConfig.allowCustomGifUrls,
     blockedWords: Array.from(new Set(nextWords)),
     pinnedText: String(patch.pinnedText ?? chatGlobalConfig.pinnedText ?? "").trim().slice(0, 220),
-    pinnedAuthor: String(patch.pinnedAuthor ?? chatGlobalConfig.pinnedAuthor ?? adminSession.user.displayName ?? "Admin").trim().slice(0, 24),
+    pinnedAuthor: String(patch.pinnedAuthor ?? chatGlobalConfig.pinnedAuthor ?? adminSession.user?.displayName ?? "Admin").trim().slice(0, 24),
     updatedAt: fb.serverTimestamp(),
-    updatedByUid: adminSession.user.uid
+    updatedByUid: actorUid
   };
   try {
-    await fb.setDoc(fb.doc(fb.db, "chat_config", "global"), payload);
+    const batch = fb.writeBatch(fb.db);
+    attachProofHtml(batch, "cfg_global", "global");
+    batch.set(fb.doc(fb.db, "chat_config", "global"), payload);
+    await batch.commit();
     await writeModLogHtml("update_config", "global", `Locked:${payload.locked} Slow:${payload.slowModeSeconds}s`);
     if (toastText) showToast(toastText);
   } catch {
@@ -3609,16 +3683,21 @@ function attachAdminListsIfOpen() {
     snap.forEach(d => adminBansList.push({ id: d.id, ...d.data() }));
     renderAdminModalBody();
   }, () => {}));
-  adminDataUnsubs.push(fb.onSnapshot(fb.query(fb.collection(fb.db, "admins"), fb.limit(50)), snap => {
+  if (adminSession.authMethod === "google") {
+    adminDataUnsubs.push(fb.onSnapshot(fb.query(fb.collection(fb.db, "admins"), fb.limit(50)), snap => {
+      adminRolesList = [];
+      snap.forEach(d => adminRolesList.push({ id: d.id, ...d.data() }));
+      renderAdminModalBody();
+    }, () => {}));
+    adminDataUnsubs.push(fb.onSnapshot(fb.query(fb.collection(fb.db, "admin_invites"), fb.limit(50)), snap => {
+      adminInvitesList = [];
+      snap.forEach(d => adminInvitesList.push({ id: d.id, ...d.data() }));
+      renderAdminModalBody();
+    }, () => {}));
+  } else {
     adminRolesList = [];
-    snap.forEach(d => adminRolesList.push({ id: d.id, ...d.data() }));
-    renderAdminModalBody();
-  }, () => {}));
-  adminDataUnsubs.push(fb.onSnapshot(fb.query(fb.collection(fb.db, "admin_invites"), fb.limit(50)), snap => {
     adminInvitesList = [];
-    snap.forEach(d => adminInvitesList.push({ id: d.id, ...d.data() }));
-    renderAdminModalBody();
-  }, () => {}));
+  }
   adminDataUnsubs.push(fb.onSnapshot(fb.query(fb.collection(fb.db, "moderation_logs"), fb.orderBy("createdAt", "desc"), fb.limit(25)), snap => {
     adminLogsList = [];
     snap.forEach(d => adminLogsList.push({ id: d.id, ...d.data() }));
@@ -3629,43 +3708,48 @@ function attachAdminListsIfOpen() {
 function renderAdminModalBody() {
   const body = $("#adminBody"), sub = $("#adminSubline"), signOutBtn = $("#adminSignOutBtn");
   if (!body) return;
-  if (signOutBtn) signOutBtn.style.display = adminSession.user ? "inline-flex" : "none";
+  if (signOutBtn) {
+    signOutBtn.style.display = (adminSession.user || adminSession.isAdmin) ? "inline-flex" : "none";
+    signOutBtn.textContent = adminSession.authMethod === "passcode" ? "Lock Admin" : "Sign Out";
+  }
   if (sub) {
     sub.textContent = adminSession.isAdmin
-      ? `Signed in as ${adminSession.user?.displayName || "Admin"} (${adminSession.role})`
+      ? `Active: ${adminSession.authMethod === "passcode" ? "Passcode Admin" : adminSession.user?.displayName || "Admin"} (${adminSession.role})`
       : "Tight anti-spam, URL & profanity filters active";
   }
 
-  if (!adminSession.user) {
-    body.innerHTML = `<div class="admin-card">
-      <strong style="color:#fff;font-size:13px">Admin Sign-In Required</strong>
-      <p style="color:#9bb1d4;line-height:1.5">Sign in with an authorized account to moderate live chat: delete messages, mute spammers, lock chat, adjust slow mode, pin announcements, and manage moderators.</p>
-      <div><button type="button" class="chat-send-btn" id="adminGoogleLoginBtn" data-admin-google-signin>Sign In</button></div>
-    </div>
-    <div class="admin-card">
-      <strong style="color:#dbeafe;text-transform:uppercase;font-size:11px">Moderator Access Policy</strong>
-      <p style="color:#8fa6cb;line-height:1.5">Moderation controls are restricted to verified site administrators and invited moderators. Live chat automatically enforces link blocking, profanity filtering, ban checks, and cooldown rate limiting.</p>
-    </div>`;
-    return;
-  }
-
   if (!adminSession.isAdmin) {
-    body.innerHTML = `<div class="admin-card">
+    const isSetup = passcodeConfiguredHtml === false;
+    body.innerHTML = `<form class="admin-card" id="adminPasscodeForm" data-admin-passcode-form>
+      <strong style="color:#fff;font-size:13px">${isSetup ? "Set Up Admin Passcode" : "Unlock with Admin Passcode"}</strong>
+      <p style="color:#9bb1d4;line-height:1.5">${isSetup
+        ? "Create a private admin passcode (4+ characters) for instant one-step moderation on any site or device—no account popup needed."
+        : "Enter your admin passcode to unlock moderation controls: delete spam, mute users, lock chat, set slow mode, and pin announcements."}</p>
+      <div class="chat-form" style="flex-wrap:wrap">
+        <input type="password" id="adminPasscodeInput" data-admin-passcode-input class="chat-input" required minlength="4" maxlength="64" placeholder="${isSetup ? "Create passcode (min 4 chars)" : "Enter admin passcode..."}">
+        ${isSetup ? `<input type="password" id="adminPasscodeConfirm" data-admin-passcode-confirm class="chat-input" required minlength="4" maxlength="64" placeholder="Confirm passcode">` : ""}
+        <button type="submit" class="chat-send-btn" data-admin-passcode-submit>${isSetup ? "Save & Unlock" : "Unlock Admin"}</button>
+      </div>
+    </form>
+    ${!adminSession.user ? `<div class="admin-card admin-row">
+      <div><strong style="color:#dbeafe">Optional Account Sign-In</strong><div style="font-size:11px;color:#7d95bc;margin-top:2px">Alternative sign-in for authorized site owner accounts.</div></div>
+      <button type="button" class="chat-mod-btn" id="adminGoogleLoginBtn" data-admin-google-signin>Sign In</button>
+    </div>` : `<div class="admin-card">
       <strong style="color:#fff">Signed in as ${esc(adminSession.user.displayName || "Guest Account")}</strong>
-      <p style="color:#9bb1d4">This account does not have an Admin or Moderator role yet.</p>
+      <p style="color:#9bb1d4">This account does not have an Admin or Moderator role assigned. Use the Admin Passcode above to unlock immediately.</p>
       ${adminSession.pendingInviteRole ? `<div class="admin-row" style="padding:8px;border-radius:8px;background:rgba(37,99,235,.2);border:1px solid #3b82f6"><span>Pending <strong>${esc(adminSession.pendingInviteRole)}</strong> invite found!</span><button type="button" class="chat-send-btn" id="claimInviteBtn">Activate Role</button></div>` : ""}
       <div class="admin-row">
         <span class="admin-pill" style="max-width:440px;overflow:hidden;text-overflow:ellipsis">ID: ${esc(adminSession.user.uid)}</span>
         <button type="button" class="chat-mod-btn" id="copyUidBtn">Copy ID</button>
       </div>
-    </div>`;
+    </div>`}`;
     return;
   }
 
   const tabsHtml = `<div class="admin-tabs">
     <button type="button" class="admin-tab ${adminModalTab === "controls" ? "active" : ""}" data-admin-tab="controls">Room Rules</button>
     <button type="button" class="admin-tab ${adminModalTab === "bans" ? "active" : ""}" data-admin-tab="bans">Banned (${adminBansList.length})</button>
-    <button type="button" class="admin-tab ${adminModalTab === "admins" ? "active" : ""}" data-admin-tab="admins">Admins (${adminRolesList.length})</button>
+    <button type="button" class="admin-tab ${adminModalTab === "admins" ? "active" : ""}" data-admin-tab="admins">${adminSession.authMethod === "google" ? `Access (${adminRolesList.length})` : "Access & Passcode"}</button>
     <button type="button" class="admin-tab ${adminModalTab === "logs" ? "active" : ""}" data-admin-tab="logs">Mod Log</button>
   </div>`;
 
@@ -3705,7 +3789,7 @@ function renderAdminModalBody() {
         <div style="display:flex;flex-wrap:wrap;gap:6px">${(chatGlobalConfig.blockedWords || []).map(w => `<span class="admin-word-chip">${esc(w)}<button type="button" data-del-word="${esc(w)}" style="color:#f87171">✕</button></span>`).join("")}</div>
       </div>
       <div class="admin-card admin-row">
-        <div><strong style="color:#fff">Clear Room (${esc(hubChatRoom)})</strong><div style="font-size:11px;color:#8fa6cb">Removes up to 100 messages</div></div>
+        <div><strong style="color:#fff">Clear Room (${esc(hubChatRoom)})</strong><div style="font-size:11px;color:#8fa6cb">Removes up to 99 messages</div></div>
         <button type="button" class="admin-danger-btn" id="purgeRoomBtn">Purge Room</button>
       </div>`;
   } else if (adminModalTab === "bans") {
@@ -3716,7 +3800,15 @@ function renderAdminModalBody() {
   } else if (adminModalTab === "admins") {
     const maskInv = v => { const u = String(v || "").split("@")[0] || ""; return u.length > 2 ? `${u.slice(0, 2)}***` : "Invited user"; };
     body.innerHTML = `${tabsHtml}
-      <form class="admin-card" id="adminInviteForm">
+      <form class="admin-card" id="adminChangePasscodeForm">
+        <strong style="color:#fff">Update Admin Passcode</strong>
+        <div style="font-size:11px;color:#8fa6cb">Share only with trusted moderators. Updating invalidates the previous passcode immediately.</div>
+        <div class="chat-form">
+          <input type="password" id="adminNewPasscodeInput" class="chat-input" required minlength="4" maxlength="64" placeholder="New passcode (min 4 chars)">
+          <button type="submit" class="chat-send-btn">Update</button>
+        </div>
+      </form>
+      ${adminSession.authMethod === "google" ? `<form class="admin-card" id="adminInviteForm">
         <strong style="color:#fff">Invite Moderator / Admin</strong>
         <div class="chat-form">
           <input type="email" id="adminInviteEmail" class="chat-input" required placeholder="moderator@example.com">
@@ -3731,7 +3823,7 @@ function renderAdminModalBody() {
       ${adminInvitesList.map(inv => `<div class="admin-card admin-row">
         <div><strong style="color:#fff">${esc(maskInv(inv.email || inv.id))}</strong> <span class="admin-pill">Pending: ${esc(inv.role)}</span></div>
         <button type="button" class="chat-mod-btn" data-cancel-invite="${esc(inv.email || inv.id)}">Cancel</button>
-      </div>`).join("")}`;
+      </div>`).join("")}` : ""}`;
   } else {
     body.innerHTML = `${tabsHtml}${adminLogsList.length ? adminLogsList.map(l => `<div class="admin-card">
       <div class="admin-row"><span class="admin-pill">${esc(l.action || "mod")}</span><strong style="color:#fff">${esc(l.actorName || "Admin")}</strong></div>
@@ -3742,6 +3834,7 @@ function renderAdminModalBody() {
 
 function openAdminConsole() {
   $("#adminConsoleOverlay")?.classList.add("open");
+  refreshPasscodeVaultStatusHtml();
   attachAdminListsIfOpen();
   renderAdminModalBody();
 }
@@ -3798,12 +3891,19 @@ function initCloudRealtime() {
       renderAllVisibleChats();
     }, () => {});
 
+    refreshPasscodeVaultStatusHtml();
+
     fb.onAuthStateChanged(fb.auth, async user => {
       if (!user) {
-        adminSession = { authReady: true, user: null, isAdmin: false, isSuperAdmin: false, role: null, pendingInviteRole: null };
-        syncChatPolicyDom();
-        renderAllVisibleChats();
-        renderAdminModalBody();
+        adminSession = {
+          ...adminSession,
+          authReady: true,
+          user: null,
+          googleRole: null,
+          googleIsSuper: false,
+          pendingInviteRole: null
+        };
+        syncAdminEffectiveSessionHtml();
         return;
       }
       const emailLow = (user.email || "").toLowerCase();
@@ -3826,11 +3926,15 @@ function initCloudRealtime() {
           if (inv.exists()) pendingInviteRole = inv.data().role === "admin" ? "admin" : "moderator";
         }
       } catch {}
-      adminSession = { authReady: true, user, isAdmin: role !== null, isSuperAdmin: isSuper || role === "super_admin", role, pendingInviteRole };
-      syncChatPolicyDom();
-      renderAllVisibleChats();
-      attachAdminListsIfOpen();
-      renderAdminModalBody();
+      adminSession = {
+        ...adminSession,
+        authReady: true,
+        user,
+        googleRole: role,
+        googleIsSuper: isSuper,
+        pendingInviteRole
+      };
+      syncAdminEffectiveSessionHtml();
     });
   }
   if (hubChatRoom) subscribeRoomFirestore(hubChatRoom);
@@ -5383,9 +5487,16 @@ function setupScopeAdvancedChat(scope) {
     const delBtn = e.target.closest("[data-action-delete]");
     if (delBtn && fb && adminSession.isAdmin) {
       const msgId = delBtn.dataset.actionDelete;
-      await fb.deleteDoc(fb.doc(fb.db, "chat_rooms", norm, "messages", msgId)).catch(() => showToast("Delete failed."));
-      await writeModLogHtml("delete_message", msgId, `Deleted message in ${norm}`);
-      showToast("Message removed.");
+      try {
+        const batch = fb.writeBatch(fb.db);
+        attachProofHtml(batch, `del_${msgId}`, msgId);
+        batch.delete(fb.doc(fb.db, "chat_rooms", norm, "messages", msgId));
+        await batch.commit();
+        await writeModLogHtml("delete_message", msgId, `Deleted message in ${norm}`);
+        showToast("Message removed.");
+      } catch {
+        showToast("Delete failed.");
+      }
       return;
     }
     const banMenuBtn = e.target.closest("[data-action-banmenu]");
@@ -5402,15 +5513,28 @@ function setupScopeAdvancedChat(scope) {
       const list = chatRoomCache.get(norm) || [];
       const target = list.find(x => x.id === msgId);
       openBanMenuKey = null;
-      if (target && target.senderId) {
+      const actorUid = getActorUidHtml();
+      if (target && target.senderId && actorUid) {
         const exp = mins > 0 ? fb.Timestamp.fromMillis(Date.now() + mins * 60000) : null;
-        await fb.setDoc(fb.doc(fb.db, "chat_bans", target.senderId), {
-          senderId: target.senderId, author: target.author || "Fan", reason: "Chat rules violation",
-          bannedByUid: adminSession.user.uid, expiresAt: exp, createdAt: fb.serverTimestamp()
-        }).catch(() => {});
-        await fb.deleteDoc(fb.doc(fb.db, "chat_rooms", norm, "messages", msgId)).catch(() => {});
-        await writeModLogHtml("ban_user", target.senderId, `Muted ${target.author} (${mins > 0 ? mins + "m" : "Permanent"})`);
-        showToast(`Muted ${target.author}.`);
+        try {
+          const banBatch = fb.writeBatch(fb.db);
+          attachProofHtml(banBatch, `ban_${target.senderId}`, target.senderId);
+          banBatch.set(fb.doc(fb.db, "chat_bans", target.senderId), {
+            senderId: target.senderId, author: target.author || "Fan", reason: "Chat rules violation",
+            bannedByUid: actorUid, expiresAt: exp, createdAt: fb.serverTimestamp()
+          });
+          await banBatch.commit();
+
+          const delBatch = fb.writeBatch(fb.db);
+          attachProofHtml(delBatch, `del_${msgId}`, msgId);
+          delBatch.delete(fb.doc(fb.db, "chat_rooms", norm, "messages", msgId));
+          await delBatch.commit().catch(() => {});
+
+          await writeModLogHtml("ban_user", target.senderId, `Muted ${target.author} (${mins > 0 ? mins + "m" : "Permanent"})`);
+          showToast(`Muted ${target.author}.`);
+        } catch {
+          showToast("Mute action failed.");
+        }
       }
       return;
     }
@@ -5461,8 +5585,10 @@ $("#adminCloseBtn")?.addEventListener("click", () => {
   adminDataUnsubs = [];
 });
 $("#adminSignOutBtn")?.addEventListener("click", () => {
+  inMemoryAdminProofHtml = null;
   const fb = window.__ssFirebase;
-  if (fb) fb.signOut(fb.auth).catch(() => {});
+  if (fb && fb.auth.currentUser) fb.signOut(fb.auth).catch(() => {});
+  syncAdminEffectiveSessionHtml();
 });
 $("#adminBody")?.addEventListener("click", async e => {
   const fb = window.__ssFirebase;
@@ -5470,7 +5596,16 @@ $("#adminBody")?.addEventListener("click", async e => {
   if (e.target.id === "adminGoogleLoginBtn") {
     const prov = new fb.GoogleAuthProvider();
     prov.setCustomParameters({ prompt: "select_account" });
-    fb.signInWithPopup(fb.auth, prov).catch(() => showToast("Sign-in failed."));
+    fb.signInWithPopup(fb.auth, prov).catch(err => {
+      const code = err?.code || "";
+      if (code === "auth/unauthorized-domain") {
+        showToast("Domain not authorized for account sign-in. Use Admin Passcode above.");
+      } else if (code === "auth/popup-blocked") {
+        showToast("Popup blocked. Allow popups or use Admin Passcode above.");
+      } else {
+        showToast("Authentication failed. Use Admin Passcode above.");
+      }
+    });
     return;
   }
   if (e.target.id === "copyUidBtn" && adminSession.user?.uid) {
@@ -5506,19 +5641,33 @@ $("#adminBody")?.addEventListener("click", async e => {
     return;
   }
   if (e.target.id === "purgeRoomBtn") {
-    const snap = await fb.getDocs(fb.query(fb.collection(fb.db, "chat_rooms", hubChatRoom, "messages"), fb.limit(100)));
-    const batch = fb.writeBatch(fb.db);
-    snap.forEach(d => batch.delete(d.ref));
-    await batch.commit().catch(() => {});
-    await writeModLogHtml("clear_room", hubChatRoom, `Cleared ${snap.size} messages`);
-    showToast(`Cleared ${snap.size} messages.`);
+    try {
+      const snap = await fb.getDocs(fb.query(fb.collection(fb.db, "chat_rooms", hubChatRoom, "messages"), fb.limit(99)));
+      if (snap.empty) { showToast("Room is already empty."); return; }
+      const batch = fb.writeBatch(fb.db);
+      attachProofHtml(batch, `purge_${hubChatRoom}`, hubChatRoom);
+      snap.forEach(d => batch.delete(d.ref));
+      await batch.commit();
+      await writeModLogHtml("clear_room", hubChatRoom, `Cleared ${snap.size} messages`);
+      showToast(`Cleared ${snap.size} messages.`);
+    } catch {
+      showToast("Purge failed.");
+    }
     return;
   }
   const unbanBtn = e.target.closest("[data-unban-id]");
   if (unbanBtn) {
-    await fb.deleteDoc(fb.doc(fb.db, "chat_bans", unbanBtn.dataset.unbanId)).catch(() => {});
-    await writeModLogHtml("unban_user", unbanBtn.dataset.unbanId, `Unbanned ${unbanBtn.dataset.unbanAuthor || ""}`);
-    showToast("User unbanned.");
+    try {
+      const senderId = unbanBtn.dataset.unbanId;
+      const batch = fb.writeBatch(fb.db);
+      attachProofHtml(batch, `unban_${senderId}`, senderId);
+      batch.delete(fb.doc(fb.db, "chat_bans", senderId));
+      await batch.commit();
+      await writeModLogHtml("unban_user", senderId, `Unbanned ${unbanBtn.dataset.unbanAuthor || ""}`);
+      showToast("User unbanned.");
+    } catch {
+      showToast("Unban failed.");
+    }
     return;
   }
   const revUid = e.target.closest("[data-revoke-uid]");
@@ -5529,7 +5678,73 @@ $("#adminBody")?.addEventListener("click", async e => {
 $("#adminBody")?.addEventListener("submit", async e => {
   const fb = window.__ssFirebase;
   if (!fb) return;
-  if (e.target.id === "adminWordForm") {
+  if (e.target.id === "adminPasscodeForm") {
+    e.preventDefault();
+    const rawPass = ($("#adminPasscodeInput")?.value || "").trim();
+    const rawConf = ($("#adminPasscodeConfirm")?.value || "").trim();
+    if (rawPass.length < 4 || rawPass.length > 64) { showToast("Passcode must be 4–64 characters."); return; }
+    const proof = await sha256HexHtml(`sportssnap_v1:${rawPass}`);
+    if (passcodeConfiguredHtml === false) {
+      if (rawPass !== rawConf) { showToast("Passcodes do not match."); return; }
+      const passHash = await sha256HexHtml(proof);
+      try {
+        const batch = fb.writeBatch(fb.db);
+        batch.set(fb.doc(fb.db, "admin_vault", "passcode"), { passHash, updatedAt: fb.serverTimestamp() });
+        batch.set(fb.doc(fb.db, "admin_vault_meta", "status"), { configured: true, updatedAt: fb.serverTimestamp() });
+        await batch.commit();
+        inMemoryAdminProofHtml = proof;
+        passcodeConfiguredHtml = true;
+        syncAdminEffectiveSessionHtml();
+        await writeModLogHtml("setup_passcode", "vault", "Admin passcode configured");
+        showToast("Admin passcode created and unlocked.");
+      } catch {
+        passcodeConfiguredHtml = true;
+        renderAdminModalBody();
+        showToast("Passcode is already set. Enter it to unlock.");
+      }
+    } else {
+      const verifyId = genSafeId("verify");
+      try {
+        await fb.setDoc(fb.doc(fb.db, "admin_proofs", verifyId), {
+          proof,
+          targetId: "verify",
+          createdAt: fb.serverTimestamp()
+        });
+        inMemoryAdminProofHtml = proof;
+        passcodeConfiguredHtml = true;
+        syncAdminEffectiveSessionHtml();
+        showToast("Admin controls unlocked.");
+      } catch {
+        showToast("Incorrect Admin Passcode.");
+      }
+    }
+  } else if (e.target.id === "adminChangePasscodeForm") {
+    e.preventDefault();
+    const nextPass = ($("#adminNewPasscodeInput")?.value || "").trim();
+    if (nextPass.length < 4 || nextPass.length > 64) { showToast("New passcode must be 4–64 characters."); return; }
+    const newProof = await sha256HexHtml(`sportssnap_v1:${nextPass}`);
+    const newHash = await sha256HexHtml(newProof);
+    try {
+      const batch = fb.writeBatch(fb.db);
+      if (adminSession.authMethod !== "google" && inMemoryAdminProofHtml) {
+        batch.set(fb.doc(fb.db, "admin_proofs", "vault_passcode"), {
+          proof: inMemoryAdminProofHtml,
+          targetId: "vault_passcode",
+          createdAt: fb.serverTimestamp()
+        });
+      }
+      batch.set(fb.doc(fb.db, "admin_vault", "passcode"), { passHash: newHash, updatedAt: fb.serverTimestamp() });
+      batch.set(fb.doc(fb.db, "admin_vault_meta", "status"), { configured: true, updatedAt: fb.serverTimestamp() });
+      await batch.commit();
+      if (inMemoryAdminProofHtml) inMemoryAdminProofHtml = newProof;
+      passcodeConfiguredHtml = true;
+      await writeModLogHtml("change_passcode", "vault", "Admin passcode updated");
+      if ($("#adminNewPasscodeInput")) $("#adminNewPasscodeInput").value = "";
+      showToast("Admin passcode updated.");
+    } catch {
+      showToast("Could not update admin passcode.");
+    }
+  } else if (e.target.id === "adminWordForm") {
     e.preventDefault();
     const w = ($("#adminWordInput")?.value || "").trim().toLowerCase();
     if (w.length < 2) return;

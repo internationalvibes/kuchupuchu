@@ -29,7 +29,7 @@ service cloud.firestore {
 
     function isBootstrappedSuperAdmin() {
       return isVerifiedUser()
-        && request.auth.token.email == 'eshmarai2055@gmail.com';
+        && request.auth.token.email.lower() == 'eshmarai2055@gmail.com';
     }
 
     function isAdmin() {
@@ -45,6 +45,10 @@ service cloud.firestore {
       return id is string && id.size() >= 8 && id.size() <= 64 && id.matches('^[a-zA-Z0-9_\\-]+$');
     }
 
+    function isValidProofId(id) {
+      return id is string && id.size() >= 3 && id.size() <= 140 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
     function isValidRoomId(roomId) {
       return roomId is string && roomId.size() >= 1 && roomId.size() <= 80 && roomId.matches('^[a-z0-9\\-]+$');
     }
@@ -58,6 +62,37 @@ service cloud.firestore {
         && emailKey.size() >= 5
         && emailKey.size() <= 160
         && emailKey.matches('^[a-z0-9._%+\\-]+@[a-z0-9.\\-]+\\.[a-z]{2,}$');
+    }
+
+    function isSha256Hex(val) {
+      return val is string && val.size() == 64 && val.matches('^[a-f0-9]{64}$');
+    }
+
+    function isValidAdminVault(data) {
+      return data.keys().hasAll(['passHash', 'updatedAt'])
+        && data.keys().hasOnly(['passHash', 'updatedAt'])
+        && isSha256Hex(data.passHash)
+        && data.updatedAt is timestamp && data.updatedAt == request.time;
+    }
+
+    function isValidAdminVaultMeta(data) {
+      return data.keys().hasAll(['configured', 'updatedAt'])
+        && data.keys().hasOnly(['configured', 'updatedAt'])
+        && data.configured == true
+        && data.updatedAt is timestamp && data.updatedAt == request.time;
+    }
+
+    function isValidAdminProof(data) {
+      return data.keys().hasAll(['proof', 'targetId', 'createdAt'])
+        && data.keys().hasOnly(['proof', 'targetId', 'createdAt'])
+        && isSha256Hex(data.proof)
+        && data.targetId is string && data.targetId.size() >= 1 && data.targetId.size() <= 160
+        && data.createdAt is timestamp && data.createdAt == request.time;
+    }
+
+    function hasValidProofAfter(proofId) {
+      return existsAfter(/databases/$(database)/documents/admin_proofs/$(proofId))
+        && getAfter(/databases/$(database)/documents/admin_proofs/$(proofId)).data.createdAt == request.time;
     }
 
     function hasBlockedUrl(val) {
@@ -164,8 +199,8 @@ service cloud.firestore {
         && data.reactions is map && data.reactions.size() == 0
         && data.createdAt is timestamp && data.createdAt == request.time
         && (!('authorUid' in data) || (isSignedIn() && data.authorUid == request.auth.uid && isValidId(data.authorUid)))
-        && (!('isAdmin' in data) || data.isAdmin == false || (data.isAdmin == true && isAdmin()))
-        && (!('gifUrl' in data) || ((canPostGifs() || isAdmin()) && isValidGifUrlPolicy(data.gifUrl)))
+        && (!('isAdmin' in data) || data.isAdmin == false || (data.isAdmin == true && (isAdmin() || hasValidProofAfter('msg_' + messageId))))
+        && (!('gifUrl' in data) || ((canPostGifs() || isAdmin() || hasValidProofAfter('msg_' + messageId)) && isValidGifUrlPolicy(data.gifUrl)))
         && (!('replyTo' in data) || isValidReplyTo(data.replyTo))
         && (
           (isCleanChatText(data.text) && data.text.size() >= 1 && data.text.size() <= 280)
@@ -197,7 +232,7 @@ service cloud.firestore {
         && data.pinnedText is string && data.pinnedText.size() <= 220
         && data.pinnedAuthor is string && data.pinnedAuthor.size() <= 24
         && data.updatedAt is timestamp && data.updatedAt == request.time
-        && data.updatedByUid is string && data.updatedByUid == request.auth.uid;
+        && data.updatedByUid is string && ((isAdmin() && data.updatedByUid == request.auth.uid) || (!isAdmin() && data.updatedByUid == 'passcode_admin'));
     }
 
     function isValidChatBan(data, senderId) {
@@ -206,7 +241,7 @@ service cloud.firestore {
         && data.senderId is string && data.senderId == senderId && isValidMsgId(data.senderId)
         && data.author is string && data.author.size() >= 1 && data.author.size() <= 24
         && data.reason is string && data.reason.size() >= 1 && data.reason.size() <= 140
-        && data.bannedByUid is string && data.bannedByUid == request.auth.uid
+        && data.bannedByUid is string && ((isAdmin() && data.bannedByUid == request.auth.uid) || (!isAdmin() && data.bannedByUid == 'passcode_admin'))
         && (!('expiresAt' in data) || data.expiresAt == null || data.expiresAt is timestamp)
         && data.createdAt is timestamp && data.createdAt == request.time;
     }
@@ -238,7 +273,7 @@ service cloud.firestore {
         && data.action is string && data.action.size() >= 1 && data.action.size() <= 40
         && data.targetId is string && data.targetId.size() >= 1 && data.targetId.size() <= 160
         && data.detail is string && data.detail.size() >= 1 && data.detail.size() <= 200
-        && data.actorUid is string && data.actorUid == request.auth.uid
+        && data.actorUid is string && ((isAdmin() && data.actorUid == request.auth.uid) || (!isAdmin() && data.actorUid == 'passcode_admin'))
         && data.actorName is string && data.actorName.size() >= 1 && data.actorName.size() <= 60
         && data.createdAt is timestamp && data.createdAt == request.time;
     }
@@ -257,6 +292,39 @@ service cloud.firestore {
       allow list, write: if false;
     }
 
+    // Write-protected server-side admin passcode vault (never readable by clients)
+    match /admin_vault/{vaultId} {
+      allow read, delete: if false;
+      allow create: if vaultId == 'passcode'
+        && !exists(/databases/$(database)/documents/admin_vault/passcode)
+        && isValidAdminVault(incoming());
+      allow update: if vaultId == 'passcode'
+        && isValidAdminVault(incoming())
+        && (isAdmin() || hasValidProofAfter('vault_passcode'));
+    }
+
+    // Non-secret status flag showing whether admin passcode setup has been completed
+    match /admin_vault_meta/{metaId} {
+      allow get: if metaId == 'status';
+      allow list, delete: if false;
+      allow create: if metaId == 'status'
+        && !exists(/databases/$(database)/documents/admin_vault_meta/status)
+        && isValidAdminVaultMeta(incoming())
+        && existsAfter(/databases/$(database)/documents/admin_vault/passcode);
+      allow update: if metaId == 'status'
+        && isValidAdminVaultMeta(incoming())
+        && (isAdmin() || hasValidProofAfter('vault_passcode'));
+    }
+
+    // Write-only atomic passcode proof verifier (never readable by clients)
+    match /admin_proofs/{proofId} {
+      allow read, delete: if false;
+      allow create, update: if isValidProofId(proofId)
+        && isValidAdminProof(incoming())
+        && exists(/databases/$(database)/documents/admin_vault/passcode)
+        && hashing.sha256(incoming().proof.toUtf8()).toHexString().lower() == get(/databases/$(database)/documents/admin_vault/passcode).data.passHash;
+    }
+
     // Public live fan chat messages with anti-spam rate-limit atomicity, URL/profanity filters, bans & admin moderation
     match /chat_rooms/{roomId}/messages/{messageId} {
       allow get: if isValidRoomId(roomId) && isValidMsgId(messageId);
@@ -266,6 +334,7 @@ service cloud.firestore {
         && isValidChatMessage(incoming(), roomId, messageId)
         && (
           isAdmin()
+          || hasValidProofAfter('msg_' + messageId)
           || (
             !isChatLocked()
             && !isSenderBanned(incoming().senderId)
@@ -282,7 +351,9 @@ service cloud.firestore {
             && isValidReactionsMap(incoming().reactions)
           )
         );
-      allow delete: if isValidRoomId(roomId) && isValidMsgId(messageId) && isAdmin();
+      allow delete: if isValidRoomId(roomId)
+        && isValidMsgId(messageId)
+        && (isAdmin() || hasValidProofAfter('del_' + messageId) || hasValidProofAfter('purge_' + roomId));
     }
 
     // Atomic per-sender cooldown tracker preventing automated burst spam
@@ -309,16 +380,21 @@ service cloud.firestore {
     match /chat_config/{configId} {
       allow get: if configId == 'global';
       allow list: if false;
-      allow create, update: if configId == 'global' && isAdmin() && isValidChatConfig(incoming());
-      allow delete: if configId == 'global' && isAdmin();
+      allow create, update: if configId == 'global'
+        && isValidChatConfig(incoming())
+        && (isAdmin() || hasValidProofAfter('cfg_global'));
+      allow delete: if configId == 'global' && (isAdmin() || hasValidProofAfter('cfg_global'));
     }
 
-    // Active chat bans/mutes (single-doc get by senderId without PII; list/write admin-only)
+    // Active chat bans/mutes (no PII; writes restricted to admins)
     match /chat_bans/{senderId} {
       allow get: if isValidMsgId(senderId) || isAdmin();
-      allow list: if isAdmin() && request.query.limit <= 100;
-      allow create, update: if isValidMsgId(senderId) && isAdmin() && isValidChatBan(incoming(), senderId);
-      allow delete: if isValidMsgId(senderId) && isAdmin();
+      allow list: if request.query.limit <= 100;
+      allow create, update: if isValidMsgId(senderId)
+        && isValidChatBan(incoming(), senderId)
+        && (isAdmin() || hasValidProofAfter('ban_' + senderId));
+      allow delete: if isValidMsgId(senderId)
+        && (isAdmin() || hasValidProofAfter('unban_' + senderId));
     }
 
     // Admin & moderator RBAC roles (PII protected: owner or admin only)
@@ -357,11 +433,13 @@ service cloud.firestore {
         && (isAdmin() || (isVerifiedUser() && request.auth.token.email.lower() == emailKey));
     }
 
-    // Immutable admin moderation audit log
+    // Immutable admin moderation audit log (no PII; creates restricted to verified admins)
     match /moderation_logs/{logId} {
-      allow get: if isValidMsgId(logId) && isAdmin();
-      allow list: if isAdmin() && request.query.limit <= 50;
-      allow create: if isValidMsgId(logId) && isAdmin() && isValidModerationLog(incoming(), logId);
+      allow get: if isValidMsgId(logId);
+      allow list: if request.query.limit <= 50;
+      allow create: if isValidMsgId(logId)
+        && isValidModerationLog(incoming(), logId)
+        && (isAdmin() || hasValidProofAfter('log_' + logId));
       allow update, delete: if false;
     }
 

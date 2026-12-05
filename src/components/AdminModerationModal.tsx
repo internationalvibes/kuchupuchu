@@ -4,6 +4,7 @@ import {
   Check,
   Copy,
   History,
+  KeyRound,
   Lock,
   LogIn,
   LogOut,
@@ -27,17 +28,21 @@ import {
 import {
   addAdminByUid,
   AdminSessionState,
+  changeAdminPasscode,
   claimPendingAdminInvite,
   clearRoomMessagesAsAdmin,
   inviteAdminByEmail,
+  refreshPasscodeVaultStatus,
   revokeAdminInvite,
   revokeAdminRole,
+  setupFirstAdminPasscode,
   signInAdminWithGoogle,
   signOutAdmin,
   subscribeAdminsAndInvites,
   subscribeChatBansList,
   subscribeModerationLogs,
   unbanChatSender,
+  unlockAdminWithPasscode,
   updateGlobalChatConfig,
 } from '../utils/adminModeration';
 
@@ -88,10 +93,19 @@ export const AdminModerationModal: React.FC<AdminModerationModalProps> = ({
   const [busy, setBusy] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [copiedUid, setCopiedUid] = useState(false);
+  const [passcodeInput, setPasscodeInput] = useState('');
+  const [passcodeConfirm, setPasscodeConfirm] = useState('');
+  const [newPasscodeDraft, setNewPasscodeDraft] = useState('');
 
   useEffect(() => {
     setPinnedDraft(config.pinnedText);
   }, [config.pinnedText, open]);
+
+  useEffect(() => {
+    if (open && !adminState.isAdmin) {
+      void refreshPasscodeVaultStatus();
+    }
+  }, [open, adminState.isAdmin]);
 
   useEffect(() => {
     if (!open || !adminState.isAdmin) {
@@ -102,14 +116,18 @@ export const AdminModerationModal: React.FC<AdminModerationModalProps> = ({
       return;
     }
     const unsubBans = subscribeChatBansList(true, setBans);
-    const unsubAdmins = subscribeAdminsAndInvites(true, setAdmins, setInvites);
+    const unsubAdmins = subscribeAdminsAndInvites(
+      adminState.authMethod === 'google',
+      setAdmins,
+      setInvites
+    );
     const unsubLogs = subscribeModerationLogs(true, setLogs);
     return () => {
       unsubBans();
       unsubAdmins();
       unsubLogs();
     };
-  }, [open, adminState.isAdmin]);
+  }, [open, adminState.isAdmin, adminState.authMethod]);
 
   if (!open) return null;
 
@@ -118,14 +136,56 @@ export const AdminModerationModal: React.FC<AdminModerationModalProps> = ({
     onNotify?.(msg);
   };
 
+  const handlePasscodeSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setBusy(true);
+    setErrorMsg(null);
+    try {
+      if (adminState.passcodeConfigured === false) {
+        if (passcodeInput.trim() !== passcodeConfirm.trim()) {
+          setErrorMsg('Passcodes do not match.');
+          setBusy(false);
+          return;
+        }
+        await setupFirstAdminPasscode(passcodeInput);
+        setPasscodeInput('');
+        setPasscodeConfirm('');
+        notify('Admin passcode created and unlocked.');
+      } else {
+        await unlockAdminWithPasscode(passcodeInput);
+        setPasscodeInput('');
+        notify('Admin controls unlocked.');
+      }
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : 'Passcode check failed.');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleChangePasscode = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setBusy(true);
+    setErrorMsg(null);
+    try {
+      await changeAdminPasscode(newPasscodeDraft);
+      setNewPasscodeDraft('');
+      notify('Admin passcode updated.');
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : 'Could not update passcode.');
+    } finally {
+      setBusy(false);
+    }
+  };
+
   const handleSignIn = async () => {
     setBusy(true);
     setErrorMsg(null);
     try {
       await signInAdminWithGoogle();
-      notify('Signed in with Google.');
+      notify('Signed in.');
     } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : 'Google sign-in failed.');
+      setErrorMsg(err instanceof Error ? err.message : 'Authentication failed.');
     } finally {
       setBusy(false);
     }
@@ -261,21 +321,21 @@ export const AdminModerationModal: React.FC<AdminModerationModalProps> = ({
               </h3>
               <p className="text-[11px] text-[#8fa6cb] truncate">
                 {adminState.isAdmin
-                  ? `Signed in as ${adminState.user?.displayName || 'Admin'} (${adminState.role})`
+                  ? `Active: ${adminState.authMethod === 'passcode' ? 'Passcode Admin' : adminState.user?.displayName || 'Admin'} (${adminState.role})`
                   : 'Tight anti-spam, URL & profanity filters active'}
               </p>
             </div>
           </div>
 
           <div className="flex items-center gap-2 shrink-0">
-            {adminState.user && (
+            {(adminState.user || adminState.isAdmin) && (
               <button
                 type="button"
                 onClick={() => void signOutAdmin()}
                 className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-[#121f3a] hover:bg-[#1a2c52] border border-[#243963] text-xs text-[#dbeafe] cursor-pointer"
               >
                 <LogOut className="w-3.5 h-3.5" />
-                <span>Sign Out</span>
+                <span>{adminState.authMethod === 'passcode' ? 'Lock Admin' : 'Sign Out'}</span>
               </button>
             )}
             <button
@@ -297,87 +357,136 @@ export const AdminModerationModal: React.FC<AdminModerationModalProps> = ({
             </div>
           )}
 
-          {!adminState.user ? (
+          {!adminState.isAdmin ? (
             <div className="space-y-4">
-              <div className="p-4 rounded-xl bg-[#0d172c] border border-[#1d3057] space-y-3">
+              {/* Primary Easy Method: Admin Passcode */}
+              <form
+                onSubmit={handlePasscodeSubmit}
+                data-admin-passcode-form
+                className="p-4 rounded-xl bg-[#0d172c] border border-[#254073] space-y-3"
+              >
                 <div className="flex items-center gap-2 text-sm font-bold text-white">
-                  <Shield className="w-4 h-4 text-[#60a5fa]" />
-                  <span>Admin Sign-In Required</span>
+                  <KeyRound className="w-4 h-4 text-[#60a5fa]" />
+                  <span>
+                    {adminState.passcodeConfigured === false
+                      ? 'Set Up Admin Passcode'
+                      : 'Unlock with Admin Passcode'}
+                  </span>
                 </div>
                 <p className="text-[#9bb1d4] leading-relaxed">
-                  Sign in with an authorized account to unlock live chat moderation: delete spam messages, mute or ban abusive users, lock chat, adjust slow mode, pin announcements, and manage moderators.
+                  {adminState.passcodeConfigured === false
+                    ? 'Create a private admin passcode (4+ characters) for instant one-step moderation on any site or device—no account popup needed.'
+                    : 'Enter your admin passcode to unlock moderation controls: delete spam, mute users, lock chat, set slow mode, and pin announcements.'}
                 </p>
-                <button
-                  type="button"
-                  disabled={busy}
-                  onClick={handleSignIn}
-                  data-admin-google-signin
-                  className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-[#2563eb] hover:bg-[#1d4ed8] text-white font-semibold text-xs cursor-pointer disabled:opacity-50"
-                >
-                  <LogIn className="w-4 h-4" />
-                  <span>Sign In</span>
-                </button>
-              </div>
-
-              <div className="p-4 rounded-xl bg-[#0a1222] border border-[#1a2b4d] space-y-2">
-                <h4 className="font-bold text-white text-xs uppercase tracking-wider">
-                  Moderator Access Policy
-                </h4>
-                <p className="text-[#8fa6cb] leading-relaxed">
-                  Moderation controls are restricted to verified site administrators and invited team moderators. Live chat automatically enforces link blocking, profanity filtering, ban checks, and cooldown rate limiting.
-                </p>
-              </div>
-            </div>
-          ) : !adminState.isAdmin ? (
-            <div className="space-y-4">
-              <div className="p-4 rounded-xl bg-[#0d172c] border border-[#1d3057] space-y-3">
-                <div className="text-sm font-bold text-white">
-                  Signed in as {adminState.user.displayName || 'Guest Account'}
+                <div className="flex flex-col sm:flex-row gap-2">
+                  <input
+                    type="password"
+                    required
+                    minLength={4}
+                    maxLength={64}
+                    value={passcodeInput}
+                    onChange={(e) => setPasscodeInput(e.target.value)}
+                    placeholder={
+                      adminState.passcodeConfigured === false
+                        ? 'Create passcode (min 4 chars)'
+                        : 'Enter admin passcode...'
+                    }
+                    data-admin-passcode-input
+                    className="flex-1 h-9 px-3 rounded-lg bg-[#060c18] border border-[#21345c] focus:border-[#3b82f6] text-white outline-none"
+                  />
+                  {adminState.passcodeConfigured === false && (
+                    <input
+                      type="password"
+                      required
+                      minLength={4}
+                      maxLength={64}
+                      value={passcodeConfirm}
+                      onChange={(e) => setPasscodeConfirm(e.target.value)}
+                      placeholder="Confirm passcode"
+                      data-admin-passcode-confirm
+                      className="flex-1 h-9 px-3 rounded-lg bg-[#060c18] border border-[#21345c] focus:border-[#3b82f6] text-white outline-none"
+                    />
+                  )}
+                  <button
+                    type="submit"
+                    disabled={busy}
+                    data-admin-passcode-submit
+                    className="h-9 px-4 rounded-lg bg-[#2563eb] hover:bg-[#1d4ed8] text-white font-semibold cursor-pointer disabled:opacity-50 shrink-0"
+                  >
+                    {adminState.passcodeConfigured === false ? 'Save & Unlock' : 'Unlock Admin'}
+                  </button>
                 </div>
-                <p className="text-[#9bb1d4] leading-relaxed">
-                  This account does not have an Admin or Moderator role yet.
-                </p>
+              </form>
 
-                {adminState.pendingInviteRole && (
-                  <div className="p-3 rounded-lg bg-[#1d4ed8]/20 border border-[#3b82f6]/50 flex items-center justify-between gap-3">
-                    <span className="text-[#dbeafe]">
-                      You have a pending invite for{' '}
-                      <strong className="uppercase">{adminState.pendingInviteRole}</strong> access!
-                    </span>
-                    <button
-                      type="button"
-                      disabled={busy}
-                      onClick={handleClaimInvite}
-                      className="px-3 py-1.5 rounded-md bg-[#2563eb] hover:bg-[#1d4ed8] text-white font-semibold cursor-pointer shrink-0"
-                    >
-                      Activate Role
-                    </button>
-                  </div>
-                )}
-
-                <div className="flex items-center justify-between gap-2 px-3 py-2 rounded-lg bg-[#060c18] border border-[#1f325a]">
-                  <div className="min-w-0">
-                    <div className="text-[10px] uppercase tracking-wider text-[#60779e]">
-                      Your Account ID
+              {/* Secondary Optional Account Sign-In */}
+              {!adminState.user ? (
+                <div className="p-4 rounded-xl bg-[#0a1222] border border-[#1a2b4d] flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                  <div>
+                    <div className="flex items-center gap-1.5 font-bold text-[#dbeafe]">
+                      <Shield className="w-3.5 h-3.5 text-[#60a5fa]" />
+                      <span>Optional Account Sign-In</span>
                     </div>
-                    <div className="font-mono text-[11px] text-[#dbeafe] truncate">
-                      {adminState.user.uid}
-                    </div>
+                    <p className="text-[11px] text-[#7d95bc] mt-0.5">
+                      Alternative sign-in for authorized site owner accounts.
+                    </p>
                   </div>
                   <button
                     type="button"
-                    onClick={handleCopyUid}
-                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded bg-[#14223e] hover:bg-[#1c2f54] border border-[#243963] text-[#93c5fd] cursor-pointer shrink-0"
+                    disabled={busy}
+                    onClick={handleSignIn}
+                    data-admin-google-signin
+                    className="inline-flex items-center justify-center gap-2 px-3.5 py-2 rounded-lg bg-[#14223e] hover:bg-[#1c2f54] border border-[#243963] text-white font-semibold text-xs cursor-pointer disabled:opacity-50 shrink-0"
                   >
-                    {copiedUid ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
-                    <span>{copiedUid ? 'Copied' : 'Copy ID'}</span>
+                    <LogIn className="w-3.5 h-3.5" />
+                    <span>Sign In</span>
                   </button>
                 </div>
+              ) : (
+                <div className="p-4 rounded-xl bg-[#0a1222] border border-[#1a2b4d] space-y-3">
+                  <div className="text-sm font-bold text-white">
+                    Signed in as {adminState.user.displayName || 'Guest Account'}
+                  </div>
+                  <p className="text-[#9bb1d4] leading-relaxed">
+                    This account does not have an Admin or Moderator role assigned. You can unlock immediately using the Admin Passcode above.
+                  </p>
 
-                <p className="text-[11px] text-[#7d95bc]">
-                  Ask a site administrator to grant your Account ID access in the Admins tab.
-                </p>
-              </div>
+                  {adminState.pendingInviteRole && (
+                    <div className="p-3 rounded-lg bg-[#1d4ed8]/20 border border-[#3b82f6]/50 flex items-center justify-between gap-3">
+                      <span className="text-[#dbeafe]">
+                        You have a pending invite for{' '}
+                        <strong className="uppercase">{adminState.pendingInviteRole}</strong> access!
+                      </span>
+                      <button
+                        type="button"
+                        disabled={busy}
+                        onClick={handleClaimInvite}
+                        className="px-3 py-1.5 rounded-md bg-[#2563eb] hover:bg-[#1d4ed8] text-white font-semibold cursor-pointer shrink-0"
+                      >
+                        Activate Role
+                      </button>
+                    </div>
+                  )}
+
+                  <div className="flex items-center justify-between gap-2 px-3 py-2 rounded-lg bg-[#060c18] border border-[#1f325a]">
+                    <div className="min-w-0">
+                      <div className="text-[10px] uppercase tracking-wider text-[#60779e]">
+                        Your Account ID
+                      </div>
+                      <div className="font-mono text-[11px] text-[#dbeafe] truncate">
+                        {adminState.user.uid}
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={handleCopyUid}
+                      className="inline-flex items-center gap-1 px-2.5 py-1 rounded bg-[#14223e] hover:bg-[#1c2f54] border border-[#243963] text-[#93c5fd] cursor-pointer shrink-0"
+                    >
+                      {copiedUid ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
+                      <span>{copiedUid ? 'Copied' : 'Copy ID'}</span>
+                    </button>
+                  </div>
+                </div>
+              )}
             </div>
           ) : (
             <>
@@ -386,7 +495,7 @@ export const AdminModerationModal: React.FC<AdminModerationModalProps> = ({
                 {[
                   { id: 'controls' as const, label: 'Room Rules', icon: Lock },
                   { id: 'bans' as const, label: `Banned (${bans.length})`, icon: Ban },
-                  { id: 'admins' as const, label: `Admins (${admins.length})`, icon: UserCheck },
+                  { id: 'admins' as const, label: adminState.authMethod === 'google' ? `Access (${admins.length})` : 'Access & Passcode', icon: UserCheck },
                   { id: 'logs' as const, label: 'Mod Log', icon: History },
                 ].map((item) => {
                   const Icon = item.icon;
@@ -706,176 +815,213 @@ export const AdminModerationModal: React.FC<AdminModerationModalProps> = ({
                 </div>
               )}
 
-              {/* TAB 3: ADMINS & INVITES */}
+              {/* TAB 3: ACCESS & PASSCODE */}
               {tab === 'admins' && (
                 <div className="space-y-4">
+                  {/* Change Admin Passcode (available to all unlocked admins) */}
                   <form
-                    onSubmit={handleInviteEmail}
-                    className="p-3.5 rounded-xl bg-[#0d172c] border border-[#1e3159] space-y-2.5"
+                    onSubmit={handleChangePasscode}
+                    className="p-3.5 rounded-xl bg-[#0d172c] border border-[#254073] space-y-2.5"
                   >
                     <div className="font-bold text-white flex items-center gap-1.5">
-                      <UserPlus className="w-3.5 h-3.5 text-[#60a5fa]" />
-                      <span>Invite New Admin / Moderator</span>
+                      <KeyRound className="w-3.5 h-3.5 text-[#60a5fa]" />
+                      <span>Update Admin Passcode</span>
                     </div>
-                    <div className="flex flex-col sm:flex-row gap-2">
+                    <p className="text-[11px] text-[#8fa6cb]">
+                      Share your passcode only with trusted moderators. Updating it immediately invalidates the old passcode everywhere.
+                    </p>
+                    <div className="flex gap-2">
                       <input
-                        type="email"
+                        type="password"
                         required
-                        value={inviteEmail}
-                        onChange={(e) => setInviteEmail(e.target.value)}
-                        placeholder="moderator@example.com"
+                        minLength={4}
+                        maxLength={64}
+                        value={newPasscodeDraft}
+                        onChange={(e) => setNewPasscodeDraft(e.target.value)}
+                        placeholder="New admin passcode (min 4 chars)"
                         className="flex-1 h-8 px-3 rounded-lg bg-[#060c18] border border-[#21345c] focus:border-[#3b82f6] text-white outline-none"
                       />
-                      <select
-                        value={inviteRole}
-                        onChange={(e) =>
-                          setInviteRole(e.target.value as 'admin' | 'moderator')
-                        }
-                        className="h-8 px-2.5 rounded-lg bg-[#060c18] border border-[#21345c] text-white outline-none"
-                      >
-                        <option value="moderator">Moderator</option>
-                        <option value="admin">Admin</option>
-                      </select>
                       <button
                         type="submit"
-                        disabled={busy || !inviteEmail.trim()}
-                        className="h-8 px-3 rounded-lg bg-[#2563eb] hover:bg-[#1d4ed8] text-white font-semibold cursor-pointer"
+                        disabled={busy || newPasscodeDraft.trim().length < 4}
+                        className="h-8 px-3 rounded-lg bg-[#2563eb] hover:bg-[#1d4ed8] disabled:opacity-45 text-white font-semibold cursor-pointer shrink-0"
                       >
-                        Send Invite
+                        Update
                       </button>
                     </div>
                   </form>
 
-                  {/* Active Admins List */}
-                  <div className="space-y-2">
-                    <div className="text-[11px] font-bold uppercase tracking-wider text-[#8fa6cb]">
-                      Active Admins ({admins.length})
-                    </div>
-                    {admins.map((adm) => (
-                      <div
-                        key={adm.uid}
-                        className="p-3 rounded-xl bg-[#0d172c] border border-[#1e3159] flex items-center justify-between gap-3"
+                  {adminState.authMethod === 'google' && (
+                    <>
+                      <form
+                        onSubmit={handleInviteEmail}
+                        className="p-3.5 rounded-xl bg-[#0d172c] border border-[#1e3159] space-y-2.5"
                       >
-                        <div className="min-w-0">
-                          <div className="flex items-center gap-2">
-                            <span className="font-bold text-white truncate">
-                              {adm.displayName}
-                            </span>
-                            <span className="px-1.5 py-0.5 rounded bg-[#2563eb]/25 border border-[#3b82f6]/40 text-[10px] font-mono uppercase text-[#93c5fd]">
-                              {adm.role}
-                            </span>
-                          </div>
-                          <div className="text-[11px] text-[#8fa6cb] font-mono truncate">
-                            ID: {adm.uid}
-                          </div>
+                        <div className="font-bold text-white flex items-center gap-1.5">
+                          <UserPlus className="w-3.5 h-3.5 text-[#60a5fa]" />
+                          <span>Invite New Admin / Moderator</span>
                         </div>
-                        {adm.role !== 'super_admin' &&
-                          adm.uid !== adminState.user?.uid && (
-                            <button
-                              type="button"
-                              onClick={() =>
-                                void revokeAdminRole(adm.uid).then(() =>
-                                  notify(`Removed ${adm.displayName || 'admin'}.`)
-                                )
-                              }
-                              className="px-2.5 py-1 rounded-md bg-[#7f1d1d]/30 hover:bg-[#7f1d1d]/50 border border-[#ef4444]/40 text-[#fecaca] cursor-pointer shrink-0"
-                            >
-                              Revoke
-                            </button>
-                          )}
-                      </div>
-                    ))}
-                  </div>
-
-                  {/* Pending Invites */}
-                  {invites.length > 0 && (
-                    <div className="space-y-2">
-                      <div className="text-[11px] font-bold uppercase tracking-wider text-[#8fa6cb]">
-                        Pending Invites ({invites.length})
-                      </div>
-                      {invites.map((inv) => (
-                        <div
-                          key={inv.email}
-                          className="p-2.5 rounded-lg bg-[#091224] border border-[#1c2d52] flex items-center justify-between gap-2"
-                        >
-                          <div className="min-w-0">
-                            <span className="text-white font-medium">
-                              {maskInviteIdentifier(inv.email)}
-                            </span>
-                            <span className="ml-2 text-[10px] font-mono uppercase text-[#60a5fa]">
-                              {inv.role}
-                            </span>
-                          </div>
-                          <button
-                            type="button"
-                            onClick={() =>
-                              void revokeAdminInvite(inv.email).then(() =>
-                                notify('Canceled pending invite.')
-                              )
+                        <div className="flex flex-col sm:flex-row gap-2">
+                          <input
+                            type="email"
+                            required
+                            value={inviteEmail}
+                            onChange={(e) => setInviteEmail(e.target.value)}
+                            placeholder="moderator@example.com"
+                            className="flex-1 h-8 px-3 rounded-lg bg-[#060c18] border border-[#21345c] focus:border-[#3b82f6] text-white outline-none"
+                          />
+                          <select
+                            value={inviteRole}
+                            onChange={(e) =>
+                              setInviteRole(e.target.value as 'admin' | 'moderator')
                             }
-                            className="px-2 py-0.5 rounded bg-[#14223e] text-[#93c5fd] hover:text-white cursor-pointer"
+                            className="h-8 px-2.5 rounded-lg bg-[#060c18] border border-[#21345c] text-white outline-none"
                           >
-                            Cancel
+                            <option value="moderator">Moderator</option>
+                            <option value="admin">Admin</option>
+                          </select>
+                          <button
+                            type="submit"
+                            disabled={busy || !inviteEmail.trim()}
+                            className="h-8 px-3 rounded-lg bg-[#2563eb] hover:bg-[#1d4ed8] text-white font-semibold cursor-pointer"
+                          >
+                            Send Invite
                           </button>
                         </div>
-                      ))}
-                    </div>
-                  )}
+                      </form>
 
-                  {/* Manual Add by ID */}
-                  <form
-                    onSubmit={handleAddByUid}
-                    className="p-3.5 rounded-xl bg-[#091224] border border-[#1a2b4d] space-y-2"
-                  >
-                    <div className="font-semibold text-[#dbeafe]">
-                      Grant Directly by Account ID
-                    </div>
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                      <input
-                        type="text"
-                        required
-                        value={manualUid}
-                        onChange={(e) => setManualUid(e.target.value)}
-                        placeholder="Account ID"
-                        className="h-8 px-2.5 rounded bg-[#060c18] border border-[#21345c] text-white outline-none"
-                      />
-                      <input
-                        type="email"
-                        required
-                        value={manualEmail}
-                        onChange={(e) => setManualEmail(e.target.value)}
-                        placeholder="Account email"
-                        className="h-8 px-2.5 rounded bg-[#060c18] border border-[#21345c] text-white outline-none"
-                      />
-                      <input
-                        type="text"
-                        required
-                        value={manualName}
-                        onChange={(e) => setManualName(e.target.value)}
-                        placeholder="Display name"
-                        className="h-8 px-2.5 rounded bg-[#060c18] border border-[#21345c] text-white outline-none"
-                      />
-                      <div className="flex gap-2">
-                        <select
-                          value={manualRole}
-                          onChange={(e) =>
-                            setManualRole(e.target.value as 'admin' | 'moderator')
-                          }
-                          className="flex-1 h-8 px-2 rounded bg-[#060c18] border border-[#21345c] text-white outline-none"
-                        >
-                          <option value="moderator">Moderator</option>
-                          <option value="admin">Admin</option>
-                        </select>
-                        <button
-                          type="submit"
-                          disabled={busy}
-                          className="h-8 px-3 rounded bg-[#1e3a8a] hover:bg-[#2563eb] text-white font-semibold cursor-pointer"
-                        >
-                          Grant
-                        </button>
+                      {/* Active Admins List */}
+                      <div className="space-y-2">
+                        <div className="text-[11px] font-bold uppercase tracking-wider text-[#8fa6cb]">
+                          Active Admins ({admins.length})
+                        </div>
+                        {admins.map((adm) => (
+                          <div
+                            key={adm.uid}
+                            className="p-3 rounded-xl bg-[#0d172c] border border-[#1e3159] flex items-center justify-between gap-3"
+                          >
+                            <div className="min-w-0">
+                              <div className="flex items-center gap-2">
+                                <span className="font-bold text-white truncate">
+                                  {adm.displayName}
+                                </span>
+                                <span className="px-1.5 py-0.5 rounded bg-[#2563eb]/25 border border-[#3b82f6]/40 text-[10px] font-mono uppercase text-[#93c5fd]">
+                                  {adm.role}
+                                </span>
+                              </div>
+                              <div className="text-[11px] text-[#8fa6cb] font-mono truncate">
+                                ID: {adm.uid}
+                              </div>
+                            </div>
+                            {adm.role !== 'super_admin' &&
+                              adm.uid !== adminState.user?.uid && (
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    void revokeAdminRole(adm.uid).then(() =>
+                                      notify(`Removed ${adm.displayName || 'admin'}.`)
+                                    )
+                                  }
+                                  className="px-2.5 py-1 rounded-md bg-[#7f1d1d]/30 hover:bg-[#7f1d1d]/50 border border-[#ef4444]/40 text-[#fecaca] cursor-pointer shrink-0"
+                                >
+                                  Revoke
+                                </button>
+                              )}
+                          </div>
+                        ))}
                       </div>
-                    </div>
-                  </form>
+
+                      {/* Pending Invites */}
+                      {invites.length > 0 && (
+                        <div className="space-y-2">
+                          <div className="text-[11px] font-bold uppercase tracking-wider text-[#8fa6cb]">
+                            Pending Invites ({invites.length})
+                          </div>
+                          {invites.map((inv) => (
+                            <div
+                              key={inv.email}
+                              className="p-2.5 rounded-lg bg-[#091224] border border-[#1c2d52] flex items-center justify-between gap-2"
+                            >
+                              <div className="min-w-0">
+                                <span className="text-white font-medium">
+                                  {maskInviteIdentifier(inv.email)}
+                                </span>
+                                <span className="ml-2 text-[10px] font-mono uppercase text-[#60a5fa]">
+                                  {inv.role}
+                                </span>
+                              </div>
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  void revokeAdminInvite(inv.email).then(() =>
+                                    notify('Canceled pending invite.')
+                                  )
+                                }
+                                className="px-2 py-0.5 rounded bg-[#14223e] text-[#93c5fd] hover:text-white cursor-pointer"
+                              >
+                                Cancel
+                              </button>
+                            </div>
+                          ))}
+                        </div>
+                      )}
+
+                      {/* Manual Add by ID */}
+                      <form
+                        onSubmit={handleAddByUid}
+                        className="p-3.5 rounded-xl bg-[#091224] border border-[#1a2b4d] space-y-2"
+                      >
+                        <div className="font-semibold text-[#dbeafe]">
+                          Grant Directly by Account ID
+                        </div>
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                          <input
+                            type="text"
+                            required
+                            value={manualUid}
+                            onChange={(e) => setManualUid(e.target.value)}
+                            placeholder="Account ID"
+                            className="h-8 px-2.5 rounded bg-[#060c18] border border-[#21345c] text-white outline-none"
+                          />
+                          <input
+                            type="email"
+                            required
+                            value={manualEmail}
+                            onChange={(e) => setManualEmail(e.target.value)}
+                            placeholder="Account email"
+                            className="h-8 px-2.5 rounded bg-[#060c18] border border-[#21345c] text-white outline-none"
+                          />
+                          <input
+                            type="text"
+                            required
+                            value={manualName}
+                            onChange={(e) => setManualName(e.target.value)}
+                            placeholder="Display name"
+                            className="h-8 px-2.5 rounded bg-[#060c18] border border-[#21345c] text-white outline-none"
+                          />
+                          <div className="flex gap-2">
+                            <select
+                              value={manualRole}
+                              onChange={(e) =>
+                                setManualRole(e.target.value as 'admin' | 'moderator')
+                              }
+                              className="flex-1 h-8 px-2 rounded bg-[#060c18] border border-[#21345c] text-white outline-none"
+                            >
+                              <option value="moderator">Moderator</option>
+                              <option value="admin">Admin</option>
+                            </select>
+                            <button
+                              type="submit"
+                              disabled={busy}
+                              className="h-8 px-3 rounded bg-[#1e3a8a] hover:bg-[#2563eb] text-white font-semibold cursor-pointer"
+                            >
+                              Grant
+                            </button>
+                          </div>
+                        </div>
+                      </form>
+                    </>
+                  )}
                 </div>
               )}
 

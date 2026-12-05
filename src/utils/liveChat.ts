@@ -21,7 +21,12 @@ import {
   ReactionKey,
 } from '../types';
 import { auth, db, handleFirestoreError, OperationType } from '../firebase';
-import { DEFAULT_CHAT_CONFIG } from './adminModeration';
+import {
+  DEFAULT_CHAT_CONFIG,
+  getPasscodeProof,
+  isGoogleAdminActive,
+  isPasscodeAdminActive,
+} from './adminModeration';
 import { isAllowedGifUrl, validateChatSubmission } from './chatModeration';
 
 export { isAllowedGifUrl };
@@ -393,7 +398,12 @@ export function sendChatMessage(
   options?: SendChatOptions
 ): boolean {
   const room = normalizeRoom(rawRoom);
-  const asAdmin = Boolean(options?.asAdmin && auth.currentUser);
+  const isGoogleAdmin = Boolean(options?.asAdmin && isGoogleAdminActive());
+  const passcodeProof =
+    options?.asAdmin && !isGoogleAdmin && isPasscodeAdminActive()
+      ? getPasscodeProof()
+      : null;
+  const asAdmin = isGoogleAdmin || Boolean(passcodeProof);
 
   if (!asAdmin && currentConfig.locked) {
     emitError('Live chat is currently locked by an admin.');
@@ -452,9 +462,11 @@ export function sendChatMessage(
     createdAt: serverTimestamp(),
   };
 
-  if (asAdmin && auth.currentUser) {
+  if (isGoogleAdmin && auth.currentUser) {
     payload.isAdmin = true;
     payload.authorUid = auth.currentUser.uid;
+  } else if (passcodeProof) {
+    payload.isAdmin = true;
   }
 
   if (validation.validGifUrl) {
@@ -487,6 +499,13 @@ export function sendChatMessage(
   }
 
   const batch = writeBatch(db);
+  if (passcodeProof) {
+    batch.set(doc(db, 'admin_proofs', `msg_${messageId}`), {
+      proof: passcodeProof,
+      targetId: messageId,
+      createdAt: serverTimestamp(),
+    });
+  }
   batch.set(doc(db, 'chat_rooms', room, 'messages', messageId), payload);
   batch.set(doc(db, 'chat_senders', senderId), {
     senderId,
