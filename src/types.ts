@@ -66,6 +66,7 @@ export interface ChatMessage {
   room: string;
   author: string;
   text: string;
+  senderId?: string;
   createdAt: number;
 }
 

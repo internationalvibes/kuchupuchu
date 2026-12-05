@@ -1,3 +1,17 @@
+import {
+  collection,
+  deleteDoc,
+  doc,
+  limit,
+  onSnapshot,
+  query,
+  serverTimestamp,
+  setDoc,
+  Timestamp,
+  where,
+} from 'firebase/firestore';
+import { db, handleFirestoreError, OperationType } from '../firebase';
+
 export interface WatchCountsState {
   totalOnline: number;
   totalWatching: number;
@@ -5,12 +19,16 @@ export interface WatchCountsState {
 }
 
 type Listener = (state: WatchCountsState) => void;
-type SocketMessageListener = (msg: Record<string, unknown>) => void;
-type SocketOpenListener = () => void;
+
+const PRESENCE_COLLECTION = 'presence';
+const SESSION_KEY = 'ss_presence_session_id';
+const HEARTBEAT_MS = 45_000;
+const STALE_WINDOW_MS = 95_000;
+const QUERY_REANCHOR_MS = 120_000;
+const SLUG_RE = /^[a-z0-9-]{1,80}$/;
 
 const listeners = new Set<Listener>();
-const socketMessageListeners = new Set<SocketMessageListener>();
-const socketOpenListeners = new Set<SocketOpenListener>();
+const cachedSessions = new Map<string, { matchSlug: string; updatedAtMs: number }>();
 
 let state: WatchCountsState = {
   totalOnline: 0,
@@ -18,12 +36,44 @@ let state: WatchCountsState = {
   matches: {},
 };
 
-let ws: WebSocket | null = null;
-let reconnectTimer: number | null = null;
-let fallbackPollTimer: number | null = null;
-let reconnectAttempt = 0;
-let activeMatchSlug: string | null = null;
+let activeMatchSlug = '';
+let lastHeartbeatWriteAt = 0;
 let started = false;
+let unsubscribeSnapshot: (() => void) | null = null;
+let heartbeatTimer: number | null = null;
+let pruneTimer: number | null = null;
+let reanchorTimer: number | null = null;
+let listenersBound = false;
+
+function generateSessionId(): string {
+  const randomPart =
+    typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
+      ? crypto.randomUUID().replace(/-/g, '')
+      : `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 12)}`;
+  return `ss_${randomPart}`.slice(0, 48);
+}
+
+function getPresenceSessionId(): string {
+  try {
+    const existing = sessionStorage.getItem(SESSION_KEY);
+    if (existing && /^[a-zA-Z0-9_-]{8,64}$/.test(existing)) {
+      return existing;
+    }
+    const created = generateSessionId();
+    sessionStorage.setItem(SESSION_KEY, created);
+    return created;
+  } catch {
+    return generateSessionId();
+  }
+}
+
+const sessionId = typeof window !== 'undefined' ? getPresenceSessionId() : 'ss_server_idle';
+
+function sanitizeMatchSlug(raw: string | null | undefined): string {
+  if (!raw) return '';
+  const cleaned = raw.trim().toLowerCase().slice(0, 80);
+  return SLUG_RE.test(cleaned) ? cleaned : '';
+}
 
 function notify(): void {
   for (const listener of listeners) {
@@ -31,176 +81,186 @@ function notify(): void {
   }
 }
 
-function applySnapshot(data: Partial<WatchCountsState>): void {
-  const totalOnline =
-    typeof data.totalOnline === 'number' && data.totalOnline >= 0
-      ? data.totalOnline
-      : state.totalOnline;
-  const totalWatching =
-    typeof data.totalWatching === 'number' && data.totalWatching >= 0
-      ? data.totalWatching
-      : state.totalWatching;
-  const matches =
-    data.matches && typeof data.matches === 'object' ? data.matches : state.matches;
+function recomputeCounts(): void {
+  const now = Date.now();
+  const matches: Record<string, number> = {};
+  let totalOnline = 0;
+  let totalWatching = 0;
+
+  for (const [id, entry] of cachedSessions.entries()) {
+    if (now - entry.updatedAtMs > STALE_WINDOW_MS) {
+      cachedSessions.delete(id);
+      continue;
+    }
+    totalOnline += 1;
+    if (entry.matchSlug) {
+      totalWatching += 1;
+      matches[entry.matchSlug] = (matches[entry.matchSlug] || 0) + 1;
+    }
+  }
+
+  if (started) {
+    totalOnline = Math.max(1, totalOnline);
+    if (activeMatchSlug) {
+      totalWatching = Math.max(1, totalWatching);
+      matches[activeMatchSlug] = Math.max(1, matches[activeMatchSlug] || 0);
+    }
+  }
 
   state = { totalOnline, totalWatching, matches };
   notify();
 }
 
-export function sendSocketMessage(payload: Record<string, unknown>): boolean {
-  if (ws && ws.readyState === WebSocket.OPEN) {
+async function writePresenceHeartbeat(force = false): Promise<void> {
+  if (!started || typeof window === 'undefined') return;
+  if (!force && document.visibilityState === 'hidden') return;
+
+  const now = Date.now();
+  if (!force && now - lastHeartbeatWriteAt < 10_000) return;
+  lastHeartbeatWriteAt = now;
+
+  const docPath = `${PRESENCE_COLLECTION}/${sessionId}`;
+  try {
+    await setDoc(doc(db, PRESENCE_COLLECTION, sessionId), {
+      sessionId,
+      matchSlug: activeMatchSlug,
+      updatedAt: serverTimestamp(),
+    });
+    cachedSessions.set(sessionId, {
+      matchSlug: activeMatchSlug,
+      updatedAtMs: now,
+    });
+    recomputeCounts();
+  } catch (error) {
     try {
-      ws.send(JSON.stringify(payload));
-      return true;
+      handleFirestoreError(error, OperationType.WRITE, docPath);
     } catch {
-      return false;
+      // Keep UI running gracefully if Firestore is temporarily unreachable
     }
   }
-  return false;
 }
 
-export function isSocketConnected(): boolean {
-  return Boolean(ws && ws.readyState === WebSocket.OPEN);
-}
-
-export function registerSocketMessageHandler(
-  handler: SocketMessageListener
-): () => void {
-  socketMessageListeners.add(handler);
-  ensureStarted();
-  return () => {
-    socketMessageListeners.delete(handler);
-    maybeTeardownSocket();
-  };
-}
-
-export function registerSocketOpenHandler(
-  handler: SocketOpenListener
-): () => void {
-  socketOpenListeners.add(handler);
-  if (isSocketConnected()) {
-    handler();
-  }
-  return () => {
-    socketOpenListeners.delete(handler);
-  };
-}
-
-async function fetchHttpFallback(): Promise<void> {
-  if (typeof window === 'undefined' || !window.location.host) return;
+function removePresenceOnExit(): void {
+  if (!started) return;
   try {
-    const res = await fetch('/api/watch-counts', { cache: 'no-store' });
-    if (!res.ok) return;
-    const data = await res.json();
-    applySnapshot(data);
+    void deleteDoc(doc(db, PRESENCE_COLLECTION, sessionId)).catch(() => {
+      // Ignore cleanup errors during page unload
+    });
   } catch {
-    // ignore network error when running without backend
+    // ignore
   }
 }
 
-function hasAnySubscribers(): boolean {
-  return listeners.size > 0 || socketMessageListeners.size > 0;
-}
-
-function scheduleReconnect(): void {
-  if (reconnectTimer !== null || !hasAnySubscribers()) return;
-  const delay = Math.min(10000, 1000 * Math.pow(2, reconnectAttempt));
-  reconnectAttempt = Math.min(reconnectAttempt + 1, 4);
-  reconnectTimer = window.setTimeout(() => {
-    reconnectTimer = null;
-    connectSocket();
-  }, delay);
-}
-
-function connectSocket(): void {
-  if (typeof window === 'undefined' || !window.location.host) return;
-  if (
-    ws &&
-    (ws.readyState === WebSocket.OPEN || ws.readyState === WebSocket.CONNECTING)
-  ) {
-    return;
+function attachPresenceListener(): void {
+  if (unsubscribeSnapshot) {
+    unsubscribeSnapshot();
+    unsubscribeSnapshot = null;
   }
 
-  const wsProto = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
-  try {
-    const socket = new WebSocket(`${wsProto}//${window.location.host}/ws/watch-count`);
-    ws = socket;
+  const cutoff = Timestamp.fromMillis(Date.now() - STALE_WINDOW_MS);
+  const q = query(
+    collection(db, PRESENCE_COLLECTION),
+    where('updatedAt', '>=', cutoff),
+    limit(300)
+  );
 
-    socket.onopen = () => {
-      reconnectAttempt = 0;
-      if (fallbackPollTimer !== null) {
-        window.clearInterval(fallbackPollTimer);
-        fallbackPollTimer = null;
-      }
-      if (activeMatchSlug) {
-        sendSocketMessage({ type: 'watch:join', matchSlug: activeMatchSlug });
-      }
-      for (const listener of socketOpenListeners) {
-        listener();
-      }
-    };
-
-    socket.onmessage = (event) => {
+  unsubscribeSnapshot = onSnapshot(
+    q,
+    (snapshot) => {
+      const now = Date.now();
+      cachedSessions.clear();
+      snapshot.forEach((docSnap) => {
+        const data = docSnap.data();
+        const sid = typeof data.sessionId === 'string' ? data.sessionId : docSnap.id;
+        const slug = sanitizeMatchSlug(
+          typeof data.matchSlug === 'string' ? data.matchSlug : ''
+        );
+        const ts =
+          data.updatedAt && typeof data.updatedAt.toMillis === 'function'
+            ? data.updatedAt.toMillis()
+            : now;
+        if (now - ts <= STALE_WINDOW_MS) {
+          cachedSessions.set(sid, { matchSlug: slug, updatedAtMs: ts });
+        }
+      });
+      recomputeCounts();
+    },
+    (error) => {
       try {
-        const msg = JSON.parse(String(event.data));
-        if (!msg || typeof msg !== 'object') return;
-        if (msg.type === 'watch:sync' || msg.type === 'watch:update') {
-          applySnapshot(msg);
-        }
-        for (const handler of socketMessageListeners) {
-          handler(msg as Record<string, unknown>);
-        }
+        handleFirestoreError(error, OperationType.LIST, PRESENCE_COLLECTION);
       } catch {
-        // ignore malformed message
+        // Keep current cached counts visible if listener encounters transient error
       }
-    };
-
-    socket.onclose = () => {
-      if (ws === socket) ws = null;
-      if (hasAnySubscribers()) {
-        if (fallbackPollTimer === null) {
-          fallbackPollTimer = window.setInterval(fetchHttpFallback, 8000);
-        }
-        scheduleReconnect();
-      }
-    };
-
-    socket.onerror = () => {
-      // onclose handles cleanup & reconnect
-    };
-  } catch {
-    scheduleReconnect();
-  }
+    }
+  );
 }
+
+const onVisibilityChange = () => {
+  if (document.visibilityState === 'visible' && started) {
+    if (Date.now() - lastHeartbeatWriteAt >= 30_000) {
+      void writePresenceHeartbeat(true);
+    }
+  }
+};
+
+const onPageHide = () => {
+  removePresenceOnExit();
+};
 
 function ensureStarted(): void {
-  if (typeof window === 'undefined') return;
-  if (!started) {
-    started = true;
-    void fetchHttpFallback();
+  if (typeof window === 'undefined' || started) return;
+  started = true;
+
+  attachPresenceListener();
+  void writePresenceHeartbeat(true);
+
+  heartbeatTimer = window.setInterval(() => {
+    void writePresenceHeartbeat(false);
+  }, HEARTBEAT_MS);
+
+  pruneTimer = window.setInterval(() => {
+    recomputeCounts();
+  }, 15_000);
+
+  reanchorTimer = window.setInterval(() => {
+    if (started && document.visibilityState === 'visible') {
+      attachPresenceListener();
+    }
+  }, QUERY_REANCHOR_MS);
+
+  if (!listenersBound) {
+    listenersBound = true;
+    document.addEventListener('visibilitychange', onVisibilityChange);
+    window.addEventListener('pagehide', onPageHide);
   }
-  connectSocket();
 }
 
-function maybeTeardownSocket(): void {
-  if (hasAnySubscribers()) return;
-  if (reconnectTimer !== null) {
-    window.clearTimeout(reconnectTimer);
-    reconnectTimer = null;
-  }
-  if (fallbackPollTimer !== null) {
-    window.clearInterval(fallbackPollTimer);
-    fallbackPollTimer = null;
-  }
-  if (ws) {
-    try {
-      ws.close();
-    } catch {
-      // ignore
-    }
-    ws = null;
-  }
+function teardownIfUnused(): void {
+  if (listeners.size > 0) return;
+  removePresenceOnExit();
   started = false;
+
+  if (unsubscribeSnapshot) {
+    unsubscribeSnapshot();
+    unsubscribeSnapshot = null;
+  }
+  if (heartbeatTimer !== null) {
+    window.clearInterval(heartbeatTimer);
+    heartbeatTimer = null;
+  }
+  if (pruneTimer !== null) {
+    window.clearInterval(pruneTimer);
+    pruneTimer = null;
+  }
+  if (reanchorTimer !== null) {
+    window.clearInterval(reanchorTimer);
+    reanchorTimer = null;
+  }
+  if (listenersBound) {
+    listenersBound = false;
+    document.removeEventListener('visibilitychange', onVisibilityChange);
+    window.removeEventListener('pagehide', onPageHide);
+  }
 }
 
 export function subscribeWatchCounts(listener: Listener): () => void {
@@ -210,18 +270,16 @@ export function subscribeWatchCounts(listener: Listener): () => void {
 
   return () => {
     listeners.delete(listener);
-    maybeTeardownSocket();
+    teardownIfUnused();
   };
 }
 
 export function setWatchingMatch(matchSlug: string | null): void {
-  const next = matchSlug ? matchSlug.trim().toLowerCase() : null;
+  const next = sanitizeMatchSlug(matchSlug);
   if (activeMatchSlug === next) return;
   activeMatchSlug = next;
-  if (next) {
-    sendSocketMessage({ type: 'watch:join', matchSlug: next });
-  } else {
-    sendSocketMessage({ type: 'watch:leave' });
+  if (started) {
+    void writePresenceHeartbeat(true);
   }
 }
 
@@ -231,4 +289,3 @@ export function formatWatchCount(count: number): string {
   if (count >= 1_000) return `${(count / 1_000).toFixed(1)}K`;
   return String(Math.floor(count));
 }
-

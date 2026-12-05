@@ -1,0 +1,91 @@
+{
+  "entities": {
+    "ChatMessage": {
+      "title": "ChatMessage",
+      "description": "A live fan chat message inside a global lounge or match room.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Unique message identifier matching the Firestore document ID.",
+          "minLength": 8,
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_-]+$"
+        },
+        "room": {
+          "type": "string",
+          "description": "Normalized chat room ID (global-lounge or match slug).",
+          "minLength": 1,
+          "maxLength": 80,
+          "pattern": "^[a-z0-9-]+$"
+        },
+        "author": {
+          "type": "string",
+          "description": "Display name chosen by the fan.",
+          "minLength": 1,
+          "maxLength": 24
+        },
+        "text": {
+          "type": "string",
+          "description": "Sanitized plain-text chat message or emoji reaction.",
+          "minLength": 1,
+          "maxLength": 280
+        },
+        "senderId": {
+          "type": "string",
+          "description": "Anonymous browser client identifier.",
+          "minLength": 8,
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_-]+$"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the message was created."
+        }
+      },
+      "required": ["id", "room", "author", "text", "senderId", "createdAt"]
+    },
+    "ViewerPresence": {
+      "title": "ViewerPresence",
+      "description": "Ephemeral active viewer heartbeat record for real-time watch counts.",
+      "type": "object",
+      "properties": {
+        "sessionId": {
+          "type": "string",
+          "description": "Ephemeral random tab session ID matching the document ID.",
+          "minLength": 8,
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_-]+$"
+        },
+        "matchSlug": {
+          "type": "string",
+          "description": "Currently watched match slug, or empty string when browsing the hub.",
+          "minLength": 0,
+          "maxLength": 80,
+          "pattern": "^[a-z0-9-]*$"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of the latest viewer heartbeat."
+        }
+      },
+      "required": ["sessionId", "matchSlug", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/chat_rooms/{roomId}/messages/{messageId}": {
+      "schema": {
+        "$ref": "#/entities/ChatMessage"
+      },
+      "description": "Real-time fan chat messages scoped to each room or live match."
+    },
+    "/presence/{sessionId}": {
+      "schema": {
+        "$ref": "#/entities/ViewerPresence"
+      },
+      "description": "Live viewer presence documents used to compute online and per-match watch counts."
+    }
+  }
+}

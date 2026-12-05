@@ -1,0 +1,77 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 8 && id.size() <= 64 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidRoomId(roomId) {
+      return roomId is string && roomId.size() >= 1 && roomId.size() <= 80 && roomId.matches('^[a-z0-9\\-]+$');
+    }
+
+    function isValidMatchSlugOrEmpty(slug) {
+      return slug is string && slug.size() <= 80 && slug.matches('^[a-z0-9\\-]*$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidChatMessage(data, roomId, messageId) {
+      return data.keys().hasAll(['id', 'room', 'author', 'text', 'senderId', 'createdAt'])
+        && data.keys().hasOnly(['id', 'room', 'author', 'text', 'senderId', 'createdAt'])
+        && data.id is string && data.id == messageId && isValidId(data.id)
+        && data.room is string && data.room == roomId && isValidRoomId(data.room)
+        && data.author is string && data.author.size() >= 1 && data.author.size() <= 24
+        && data.text is string && data.text.size() >= 1 && data.text.size() <= 280
+        && data.senderId is string && isValidId(data.senderId)
+        && data.createdAt is timestamp && data.createdAt == request.time;
+    }
+
+    function isValidPresence(data, sessionId) {
+      return data.keys().hasAll(['sessionId', 'matchSlug', 'updatedAt'])
+        && data.keys().hasOnly(['sessionId', 'matchSlug', 'updatedAt'])
+        && data.sessionId is string && data.sessionId == sessionId && isValidId(data.sessionId)
+        && isValidMatchSlugOrEmpty(data.matchSlug)
+        && data.updatedAt is timestamp && data.updatedAt == request.time;
+    }
+
+    // Startup connectivity check document
+    match /test/connection {
+      allow get: if request.time != null;
+      allow list, write: if false;
+    }
+
+    // Public live fan chat messages (immutable append-only log per room)
+    match /chat_rooms/{roomId}/messages/{messageId} {
+      allow get: if isValidRoomId(roomId) && isValidId(messageId);
+      allow list: if isValidRoomId(roomId) && request.query.limit <= 100;
+      allow create: if isValidRoomId(roomId)
+        && isValidId(messageId)
+        && isValidChatMessage(incoming(), roomId, messageId);
+      allow update, delete: if false;
+    }
+
+    // Ephemeral live viewer presence heartbeats (no PII)
+    match /presence/{sessionId} {
+      allow get: if isValidId(sessionId);
+      allow list: if request.query.limit <= 350;
+      allow create: if isValidId(sessionId) && isValidPresence(incoming(), sessionId);
+      allow update: if isValidId(sessionId)
+        && isValidPresence(incoming(), sessionId)
+        && incoming().sessionId == existing().sessionId
+        && incoming().diff(existing()).affectedKeys().hasOnly(['matchSlug', 'updatedAt']);
+      allow delete: if isValidId(sessionId);
+    }
+  }
+}

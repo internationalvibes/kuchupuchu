@@ -1,24 +1,36 @@
-import { ChatMessage } from '../types';
 import {
-  isSocketConnected,
-  registerSocketMessageHandler,
-  registerSocketOpenHandler,
-  sendSocketMessage,
-} from './watchCounter';
+  collection,
+  doc,
+  limit,
+  onSnapshot,
+  orderBy,
+  query,
+  serverTimestamp,
+  setDoc,
+  Timestamp,
+  where,
+} from 'firebase/firestore';
+import { ChatMessage } from '../types';
+import { db, handleFirestoreError, OperationType } from '../firebase';
 
 export const GLOBAL_CHAT_ROOM = 'global-lounge';
 const CHAT_NAME_KEY = 'ss_chat_name';
+const SENDER_ID_KEY = 'ss_chat_sender_id';
+const RATE_LIMIT_MS = 450;
+const MESSAGE_LIMIT = 50;
 
 type RoomListener = (messages: ChatMessage[]) => void;
 type ErrorListener = (message: string) => void;
 
-const roomSubscribers = new Map<string, Set<RoomListener>>();
-const roomCache = new Map<string, ChatMessage[]>();
-const errorListeners = new Set<ErrorListener>();
+interface RoomEntry {
+  listeners: Set<RoomListener>;
+  messages: ChatMessage[];
+  unsubscribe: (() => void) | null;
+}
 
-let initialized = false;
-let cleanupMessage: (() => void) | null = null;
-let cleanupOpen: (() => void) | null = null;
+const roomEntries = new Map<string, RoomEntry>();
+const errorListeners = new Set<ErrorListener>();
+let lastSendAt = 0;
 
 function normalizeRoom(raw?: string | null): string {
   const cleaned = (raw || '').trim().toLowerCase();
@@ -26,92 +38,84 @@ function normalizeRoom(raw?: string | null): string {
   return /^[a-z0-9-]{1,80}$/.test(cleaned) ? cleaned : GLOBAL_CHAT_ROOM;
 }
 
-function isValidChatMessage(value: unknown): value is ChatMessage {
-  if (!value || typeof value !== 'object') return false;
-  const v = value as Record<string, unknown>;
-  return (
-    typeof v.id === 'string' &&
-    typeof v.room === 'string' &&
-    typeof v.author === 'string' &&
-    typeof v.text === 'string' &&
-    typeof v.createdAt === 'number'
-  );
+function generateId(prefix: string): string {
+  const raw =
+    typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
+      ? crypto.randomUUID().replace(/-/g, '')
+      : `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 12)}`;
+  return `${prefix}_${raw}`.slice(0, 48);
 }
 
-function emitRoom(room: string): void {
-  const listeners = roomSubscribers.get(room);
-  if (!listeners || listeners.size === 0) return;
-  const list = roomCache.get(room) || [];
-  for (const listener of listeners) {
-    listener(list);
-  }
-}
-
-function ensureSocketHooks(): void {
-  if (initialized || typeof window === 'undefined') return;
-  initialized = true;
-
-  cleanupMessage = registerSocketMessageHandler((msg) => {
-    if (msg.type === 'chat:sync') {
-      const room = normalizeRoom(typeof msg.room === 'string' ? msg.room : GLOBAL_CHAT_ROOM);
-      const incoming = Array.isArray(msg.messages)
-        ? msg.messages.filter(isValidChatMessage)
-        : [];
-      roomCache.set(room, incoming.slice(-60));
-      emitRoom(room);
-    } else if (msg.type === 'chat:message') {
-      const incomingMsg = msg.message;
-      if (isValidChatMessage(incomingMsg)) {
-        const room = normalizeRoom(incomingMsg.room);
-        const current = roomCache.get(room) || [];
-        if (!current.some((m) => m.id === incomingMsg.id)) {
-          const next = [...current, incomingMsg].slice(-60);
-          roomCache.set(room, next);
-          emitRoom(room);
-        }
-      }
-    } else if (msg.type === 'chat:error' && typeof msg.message === 'string') {
-      for (const listener of errorListeners) {
-        listener(msg.message);
-      }
-    }
-  });
-
-  cleanupOpen = registerSocketOpenHandler(() => {
-    for (const room of roomSubscribers.keys()) {
-      sendSocketMessage({ type: 'chat:join', room });
-    }
-  });
-}
-
-function maybeCleanupHooks(): void {
-  if (roomSubscribers.size > 0 || errorListeners.size > 0) return;
-  cleanupMessage?.();
-  cleanupOpen?.();
-  cleanupMessage = null;
-  cleanupOpen = null;
-  initialized = false;
-}
-
-async function hydrateRoomHttp(room: string): Promise<void> {
-  if (typeof window === 'undefined' || !window.location.host) return;
+export function getChatSenderId(): string {
   try {
-    const res = await fetch(`/api/chat?room=${encodeURIComponent(room)}`, {
-      cache: 'no-store',
-    });
-    if (!res.ok) return;
-    const data = await res.json();
-    const incoming = Array.isArray(data?.messages)
-      ? data.messages.filter(isValidChatMessage)
-      : [];
-    const existing = roomCache.get(room) || [];
-    if (incoming.length >= existing.length) {
-      roomCache.set(room, incoming.slice(-60));
-      emitRoom(room);
+    const existing = localStorage.getItem(SENDER_ID_KEY);
+    if (existing && /^[a-zA-Z0-9_-]{8,64}$/.test(existing)) {
+      return existing;
     }
+    const created = generateId('fan');
+    localStorage.setItem(SENDER_ID_KEY, created);
+    return created;
   } catch {
-    // ignore offline error
+    return generateId('fan');
   }
+}
+
+function emitError(message: string): void {
+  for (const listener of errorListeners) {
+    listener(message);
+  }
+}
+
+function attachRoomSubscription(room: string, entry: RoomEntry): void {
+  const path = `chat_rooms/${room}/messages`;
+  const q = query(
+    collection(db, 'chat_rooms', room, 'messages'),
+    where('createdAt', '>', Timestamp.fromMillis(0)),
+    orderBy('createdAt', 'desc'),
+    limit(MESSAGE_LIMIT)
+  );
+
+  entry.unsubscribe = onSnapshot(
+    q,
+    (snapshot) => {
+      const parsed: ChatMessage[] = [];
+      snapshot.forEach((docSnap) => {
+        const data = docSnap.data();
+        if (
+          typeof data.author !== 'string' ||
+          typeof data.text !== 'string'
+        ) {
+          return;
+        }
+        const createdAt =
+          data.createdAt && typeof data.createdAt.toMillis === 'function'
+            ? data.createdAt.toMillis()
+            : Date.now();
+        parsed.push({
+          id: typeof data.id === 'string' ? data.id : docSnap.id,
+          room: typeof data.room === 'string' ? data.room : room,
+          author: data.author.slice(0, 24),
+          text: data.text.slice(0, 280),
+          senderId: typeof data.senderId === 'string' ? data.senderId : undefined,
+          createdAt,
+        });
+      });
+
+      parsed.sort((a, b) => a.createdAt - b.createdAt);
+      entry.messages = parsed;
+      for (const listener of entry.listeners) {
+        listener(parsed);
+      }
+    },
+    (error) => {
+      emitError('Unable to sync live chat right now.');
+      try {
+        handleFirestoreError(error, OperationType.LIST, path);
+      } catch {
+        // Error already reported cleanly to error listeners and logged
+      }
+    }
+  );
 }
 
 export function subscribeChatRoom(
@@ -119,44 +123,39 @@ export function subscribeChatRoom(
   listener: RoomListener
 ): () => void {
   const room = normalizeRoom(rawRoom);
-  ensureSocketHooks();
-
-  let set = roomSubscribers.get(room);
-  const isNewRoomSub = !set || set.size === 0;
-  if (!set) {
-    set = new Set<RoomListener>();
-    roomSubscribers.set(room, set);
+  let entry = roomEntries.get(room);
+  if (!entry) {
+    entry = {
+      listeners: new Set<RoomListener>(),
+      messages: [],
+      unsubscribe: null,
+    };
+    roomEntries.set(room, entry);
   }
-  set.add(listener);
 
-  listener(roomCache.get(room) || []);
+  entry.listeners.add(listener);
+  listener(entry.messages);
 
-  if (isNewRoomSub) {
-    void hydrateRoomHttp(room);
-    if (isSocketConnected()) {
-      sendSocketMessage({ type: 'chat:join', room });
-    }
+  if (!entry.unsubscribe) {
+    attachRoomSubscription(room, entry);
   }
 
   return () => {
-    const currentSet = roomSubscribers.get(room);
-    if (currentSet) {
-      currentSet.delete(listener);
-      if (currentSet.size === 0) {
-        roomSubscribers.delete(room);
-        sendSocketMessage({ type: 'chat:leave', room });
-      }
+    const current = roomEntries.get(room);
+    if (!current) return;
+    current.listeners.delete(listener);
+    if (current.listeners.size === 0) {
+      current.unsubscribe?.();
+      current.unsubscribe = null;
+      roomEntries.delete(room);
     }
-    maybeCleanupHooks();
   };
 }
 
 export function subscribeChatErrors(listener: ErrorListener): () => void {
-  ensureSocketHooks();
   errorListeners.add(listener);
   return () => {
     errorListeners.delete(listener);
-    maybeCleanupHooks();
   };
 }
 
@@ -166,15 +165,52 @@ export function sendChatMessage(
   text: string
 ): boolean {
   const room = normalizeRoom(rawRoom);
-  const cleanText = text.replace(/\s+/g, ' ').trim().slice(0, 280);
+  const cleanText = text
+    .replace(/[\u0000-\u001F\u007F]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, 280);
   if (!cleanText) return false;
-  const cleanAuthor = author.replace(/\s+/g, ' ').trim().slice(0, 24) || 'Fan';
-  return sendSocketMessage({
-    type: 'chat:send',
+
+  const now = Date.now();
+  if (now - lastSendAt < RATE_LIMIT_MS) {
+    emitError('Please wait a moment before sending another message.');
+    return false;
+  }
+  lastSendAt = now;
+
+  const cleanAuthor =
+    author
+      .replace(/[\u0000-\u001F\u007F]/g, '')
+      .replace(/\s+/g, ' ')
+      .trim()
+      .slice(0, 24) || 'Fan';
+
+  const messageId = generateId('msg');
+  const senderId = getChatSenderId();
+  const docPath = `chat_rooms/${room}/messages/${messageId}`;
+
+  void setDoc(doc(db, 'chat_rooms', room, 'messages', messageId), {
+    id: messageId,
     room,
     author: cleanAuthor,
     text: cleanText,
+    senderId,
+    createdAt: serverTimestamp(),
+  }).catch((error) => {
+    const msg =
+      error instanceof Error && error.message.toLowerCase().includes('quota')
+        ? 'Daily live chat limit reached. Please try again later.'
+        : 'Could not send message. Check your connection and try again.';
+    emitError(msg);
+    try {
+      handleFirestoreError(error, OperationType.CREATE, docPath);
+    } catch {
+      // Logged cleanly by handleFirestoreError
+    }
   });
+
+  return true;
 }
 
 export function getSavedChatName(): string {

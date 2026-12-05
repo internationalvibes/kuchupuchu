@@ -3,6 +3,7 @@ import { MessageSquare, Send, User } from 'lucide-react';
 import { ChatMessage } from '../types';
 import {
   formatChatTime,
+  getChatSenderId,
   getSavedChatName,
   saveChatName,
   sendChatMessage,
@@ -57,6 +58,7 @@ export const LiveChatPanel: React.FC<LiveChatPanelProps> = ({
   const [editingName, setEditingName] = useState(false);
   const [nameInput, setNameInput] = useState<string>(() => getSavedChatName());
   const [statusError, setStatusError] = useState<string | null>(null);
+  const [senderId] = useState<string>(() => getChatSenderId());
 
   const feedRef = useRef<HTMLDivElement>(null);
   const nameInputRef = useRef<HTMLInputElement>(null);
@@ -105,10 +107,6 @@ export const LiveChatPanel: React.FC<LiveChatPanelProps> = ({
     if (sent) {
       setDraft('');
       setStatusError(null);
-    } else {
-      const msg = 'Connecting to live chat… try again in a moment.';
-      setStatusError(msg);
-      onNotify?.(msg);
     }
   };
 
@@ -216,7 +214,9 @@ export const LiveChatPanel: React.FC<LiveChatPanelProps> = ({
           </div>
         ) : (
           messages.map((msg) => {
-            const isSelf = msg.author === displayName;
+            const isSelf = msg.senderId
+              ? msg.senderId === senderId
+              : msg.author === displayName;
             return (
               <div
                 key={msg.id}

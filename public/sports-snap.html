@@ -15,6 +15,55 @@
 <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700;800&family=JetBrains+Mono:wght@400;500;600&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
 <script src="https://cdn.jsdelivr.net/npm/hls.js@1.5.15/dist/hls.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/dashjs@5.3.0/dist/modern/umd/dash.all.min.js"></script>
+<script type="module">
+import { initializeApp } from "https://www.gstatic.com/firebasejs/11.4.0/firebase-app.js";
+import {
+  collection,
+  deleteDoc,
+  doc,
+  getDocFromServer,
+  getFirestore,
+  limit,
+  onSnapshot,
+  orderBy,
+  query,
+  serverTimestamp,
+  setDoc,
+  Timestamp,
+  where
+} from "https://www.gstatic.com/firebasejs/11.4.0/firebase-firestore.js";
+
+const firebaseConfig = {
+  projectId: "lexical-polygon-rg33w",
+  appId: "1:430253759201:web:849d5f737cd736b316b5a0",
+  apiKey: "AIzaSyB4NLGS4e3yRGEIA-vXRucPNAoISZlFlC4",
+  authDomain: "lexical-polygon-rg33w.firebaseapp.com",
+  firestoreDatabaseId: "ai-studio-sportssnap-81c9ac84-e501-40ab-bcaa-6ae4b503d5f9",
+  storageBucket: "lexical-polygon-rg33w.firebasestorage.app",
+  messagingSenderId: "430253759201"
+};
+
+const app = initializeApp(firebaseConfig);
+const db = getFirestore(app, firebaseConfig.firestoreDatabaseId);
+
+getDocFromServer(doc(db, "test", "connection")).catch(() => {});
+
+window.__ssFirebase = {
+  collection,
+  deleteDoc,
+  doc,
+  limit,
+  onSnapshot,
+  orderBy,
+  query,
+  serverTimestamp,
+  setDoc,
+  Timestamp,
+  where,
+  db
+};
+window.dispatchEvent(new CustomEvent("ss-firebase-ready"));
+</script>
 <style>
 :root {
   color-scheme: dark;
@@ -2526,11 +2575,57 @@ function formatWatchCount(n) {
 
 const EYE_SVG = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg>';
 let watchState = { totalOnline: 0, totalWatching: 0, matches: {} };
-let watchWs = null;
-let watchReconnectTimer = null;
-let watchPollTimer = null;
-let watchReconnectAttempt = 0;
-let watchingSlug = null;
+let watchingSlug = "";
+const PRESENCE_SESSION_KEY = "ss_presence_session_id";
+const CHAT_SENDER_KEY = "ss_chat_sender_id";
+const PRESENCE_HEARTBEAT_MS = 45000;
+const PRESENCE_STALE_MS = 95000;
+const presenceSessions = new Map();
+let presenceStarted = false;
+let lastHeartbeatWriteAt = 0;
+let unsubPresence = null;
+let presenceHeartbeatTimer = null;
+let presencePruneTimer = null;
+let presenceReanchorTimer = null;
+
+function genSafeId(prefix) {
+  const r = (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function")
+    ? crypto.randomUUID().replace(/-/g, "")
+    : `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 12)}`;
+  return `${prefix}_${r}`.slice(0, 48);
+}
+
+function getPresenceSessionId() {
+  try {
+    const s = sessionStorage.getItem(PRESENCE_SESSION_KEY);
+    if (s && /^[a-zA-Z0-9_-]{8,64}$/.test(s)) return s;
+    const c = genSafeId("ss");
+    sessionStorage.setItem(PRESENCE_SESSION_KEY, c);
+    return c;
+  } catch {
+    return genSafeId("ss");
+  }
+}
+
+function getChatSenderId() {
+  try {
+    const s = localStorage.getItem(CHAT_SENDER_KEY);
+    if (s && /^[a-zA-Z0-9_-]{8,64}$/.test(s)) return s;
+    const c = genSafeId("fan");
+    localStorage.setItem(CHAT_SENDER_KEY, c);
+    return c;
+  } catch {
+    return genSafeId("fan");
+  }
+}
+
+const presenceSessionId = getPresenceSessionId();
+const chatSenderId = getChatSenderId();
+
+function sanitizeSlugValue(slug) {
+  const clean = String(slug || "").trim().toLowerCase().slice(0, 80);
+  return /^[a-z0-9-]{1,80}$/.test(clean) ? clean : "";
+}
 
 function matchWatchCount(m) {
   const slug = getMatchSlug(m);
@@ -2563,29 +2658,84 @@ function updateWatchDom() {
   }
 }
 
-function applyWatchSnapshot(data) {
-  if (!data || typeof data !== "object") return;
-  watchState = {
-    totalOnline: typeof data.totalOnline === "number" ? data.totalOnline : watchState.totalOnline,
-    totalWatching: typeof data.totalWatching === "number" ? data.totalWatching : watchState.totalWatching,
-    matches: data.matches && typeof data.matches === "object" ? data.matches : watchState.matches
-  };
+function recomputeWatchCounts() {
+  const now = Date.now();
+  const matches = {};
+  let totalOnline = 0;
+  let totalWatching = 0;
+  for (const [sid, info] of presenceSessions.entries()) {
+    if (now - info.updatedAtMs > PRESENCE_STALE_MS) {
+      presenceSessions.delete(sid);
+      continue;
+    }
+    totalOnline += 1;
+    if (info.matchSlug) {
+      totalWatching += 1;
+      matches[info.matchSlug] = (matches[info.matchSlug] || 0) + 1;
+    }
+  }
+  if (presenceStarted) {
+    totalOnline = Math.max(1, totalOnline);
+    if (watchingSlug) {
+      totalWatching = Math.max(1, totalWatching);
+      matches[watchingSlug] = Math.max(1, matches[watchingSlug] || 0);
+    }
+  }
+  watchState = { totalOnline, totalWatching, matches };
   updateWatchDom();
 }
 
-function sendWatchMsg(payload) {
-  if (watchWs && watchWs.readyState === WebSocket.OPEN) {
-    try { watchWs.send(JSON.stringify(payload)); return true; } catch { return false; }
-  }
-  return false;
+async function writePresenceHeartbeat(force = false) {
+  const fb = window.__ssFirebase;
+  if (!fb || !presenceStarted) return;
+  if (!force && document.visibilityState === "hidden") return;
+  const now = Date.now();
+  if (!force && now - lastHeartbeatWriteAt < 10000) return;
+  lastHeartbeatWriteAt = now;
+  try {
+    await fb.setDoc(fb.doc(fb.db, "presence", presenceSessionId), {
+      sessionId: presenceSessionId,
+      matchSlug: watchingSlug,
+      updatedAt: fb.serverTimestamp()
+    });
+    presenceSessions.set(presenceSessionId, { matchSlug: watchingSlug, updatedAtMs: now });
+    recomputeWatchCounts();
+  } catch {}
+}
+
+function attachPresenceListener() {
+  const fb = window.__ssFirebase;
+  if (!fb) return;
+  if (unsubPresence) { unsubPresence(); unsubPresence = null; }
+  const cutoff = fb.Timestamp.fromMillis(Date.now() - PRESENCE_STALE_MS);
+  const q = fb.query(
+    fb.collection(fb.db, "presence"),
+    fb.where("updatedAt", ">=", cutoff),
+    fb.limit(300)
+  );
+  unsubPresence = fb.onSnapshot(q, snap => {
+    const now = Date.now();
+    presenceSessions.clear();
+    snap.forEach(d => {
+      const data = d.data();
+      const sid = typeof data.sessionId === "string" ? data.sessionId : d.id;
+      const slug = sanitizeSlugValue(data.matchSlug);
+      const ts = data.updatedAt && typeof data.updatedAt.toMillis === "function"
+        ? data.updatedAt.toMillis()
+        : now;
+      if (now - ts <= PRESENCE_STALE_MS) {
+        presenceSessions.set(sid, { matchSlug: slug, updatedAtMs: ts });
+      }
+    });
+    recomputeWatchCounts();
+  }, () => {});
 }
 
 function setWatchingSlug(slug) {
-  const next = slug ? String(slug).trim().toLowerCase() : null;
+  const next = sanitizeSlugValue(slug);
   if (watchingSlug === next) return;
   watchingSlug = next;
-  if (next) sendWatchMsg({ type: "watch:join", matchSlug: next });
-  else sendWatchMsg({ type: "watch:leave" });
+  if (presenceStarted) writePresenceHeartbeat(true);
 }
 
 /* ===================== REAL-TIME LIVE CHAT ENGINE ===================== */
@@ -2594,6 +2744,14 @@ const CHAT_NAME_STORAGE = "ss_chat_name";
 let hubChatRoom = GLOBAL_CHAT_ROOM;
 let playerChatRoom = null;
 const chatRoomCache = new Map();
+const activeRoomUnsubs = new Map();
+let lastChatSendAt = 0;
+
+function normalizeRoomId(raw) {
+  const cleaned = String(raw || "").trim().toLowerCase();
+  if (!cleaned || cleaned === GLOBAL_CHAT_ROOM) return GLOBAL_CHAT_ROOM;
+  return /^[a-z0-9-]{1,80}$/.test(cleaned) ? cleaned : GLOBAL_CHAT_ROOM;
+}
 
 function getSavedChatName() {
   try {
@@ -2616,8 +2774,8 @@ function saveChatDisplayName(raw) {
   return clean;
 }
 
-function chatAuthorColor(author) {
-  if (author === chatDisplayName) return "#60a5fa";
+function chatAuthorColor(author, senderId) {
+  if ((senderId && senderId === chatSenderId) || author === chatDisplayName) return "#60a5fa";
   let h = 0;
   for (let i = 0; i < author.length; i++) h = (h * 31 + author.charCodeAt(i)) | 0;
   const palette = ["#60a5fa", "#f59e0b", "#c084fc", "#38bdf8", "#fb7185"];
@@ -2638,7 +2796,7 @@ function renderChatFeedEl(feedEl, room) {
   }
   feedEl.innerHTML = list.map(m => `<div class="chat-msg" data-chat-message>
     <div class="chat-msg-head">
-      <span class="chat-msg-author" style="color:${chatAuthorColor(String(m.author || "Fan"))}">${esc(m.author || "Fan")}</span>
+      <span class="chat-msg-author" style="color:${chatAuthorColor(String(m.author || "Fan"), m.senderId)}">${esc(m.author || "Fan")}</span>
       <span class="chat-msg-time">${esc(formatChatClock(m.createdAt))}</span>
     </div>
     <div class="chat-msg-text">${esc(m.text || "")}</div>
@@ -2651,96 +2809,110 @@ function renderAllVisibleChats() {
   if (playerChatRoom) renderChatFeedEl($("#playerChatFeed"), playerChatRoom);
 }
 
-async function hydrateChatRoomHttp(room) {
-  if (!window.location.host || !room) return;
-  try {
-    const r = await fetch(`/api/chat?room=${encodeURIComponent(room)}`, { cache: "no-store" });
-    if (!r.ok) return;
-    const data = await r.json();
-    const list = Array.isArray(data?.messages) ? data.messages : [];
-    const cur = chatRoomCache.get(room) || [];
-    if (list.length >= cur.length) {
-      chatRoomCache.set(room, list.slice(-60));
-      renderAllVisibleChats();
-    }
-  } catch {}
+function subscribeRoomFirestore(room) {
+  const fb = window.__ssFirebase;
+  const norm = normalizeRoomId(room);
+  if (!fb || !norm || activeRoomUnsubs.has(norm)) return;
+  const q = fb.query(
+    fb.collection(fb.db, "chat_rooms", norm, "messages"),
+    fb.where("createdAt", ">", fb.Timestamp.fromMillis(0)),
+    fb.orderBy("createdAt", "desc"),
+    fb.limit(50)
+  );
+  const unsub = fb.onSnapshot(q, snap => {
+    const parsed = [];
+    snap.forEach(d => {
+      const data = d.data();
+      if (typeof data.author !== "string" || typeof data.text !== "string") return;
+      const createdAt = data.createdAt && typeof data.createdAt.toMillis === "function"
+        ? data.createdAt.toMillis()
+        : Date.now();
+      parsed.push({
+        id: typeof data.id === "string" ? data.id : d.id,
+        room: typeof data.room === "string" ? data.room : norm,
+        author: data.author.slice(0, 24),
+        text: data.text.slice(0, 280),
+        senderId: typeof data.senderId === "string" ? data.senderId : "",
+        createdAt
+      });
+    });
+    parsed.sort((a, b) => a.createdAt - b.createdAt);
+    chatRoomCache.set(norm, parsed);
+    renderAllVisibleChats();
+  }, () => {
+    showToast("Unable to sync live chat right now.");
+  });
+  activeRoomUnsubs.set(norm, unsub);
 }
 
 function joinChatRoom(room) {
   if (!room) return;
   renderAllVisibleChats();
-  hydrateChatRoomHttp(room);
-  sendWatchMsg({ type: "chat:join", room });
+  subscribeRoomFirestore(room);
 }
 
 function leaveChatRoom(room) {
-  if (!room) return;
-  sendWatchMsg({ type: "chat:leave", room });
+  const norm = normalizeRoomId(room);
+  const unsub = activeRoomUnsubs.get(norm);
+  if (unsub) {
+    unsub();
+    activeRoomUnsubs.delete(norm);
+  }
 }
 
 function sendChatText(room, text) {
-  const clean = String(text || "").replace(/\s+/g, " ").trim().slice(0, 280);
+  const fb = window.__ssFirebase;
+  if (!fb) return false;
+  const norm = normalizeRoomId(room);
+  const clean = String(text || "").replace(/[\u0000-\u001F\u007F]/g, " ").replace(/\s+/g, " ").trim().slice(0, 280);
   if (!clean) return false;
-  return sendWatchMsg({ type: "chat:send", room, author: chatDisplayName, text: clean });
+  const now = Date.now();
+  if (now - lastChatSendAt < 450) {
+    showToast("Please wait a moment before sending another message.");
+    return false;
+  }
+  lastChatSendAt = now;
+  const cleanAuthor = String(chatDisplayName || "Fan").replace(/[\u0000-\u001F\u007F]/g, "").replace(/\s+/g, " ").trim().slice(0, 24) || "Fan";
+  const msgId = genSafeId("msg");
+  fb.setDoc(fb.doc(fb.db, "chat_rooms", norm, "messages", msgId), {
+    id: msgId,
+    room: norm,
+    author: cleanAuthor,
+    text: clean,
+    senderId: chatSenderId,
+    createdAt: fb.serverTimestamp()
+  }).catch(() => {
+    showToast("Could not send message. Check your connection and try again.");
+  });
+  return true;
 }
 
-async function fetchWatchFallback() {
-  if (!window.location.host) return;
-  try {
-    const r = await fetch("/api/watch-counts", { cache: "no-store" });
-    if (r.ok) applyWatchSnapshot(await r.json());
-  } catch {}
-}
-
-function connectWatchSocket() {
-  if (!window.location.host) return;
-  if (watchWs && (watchWs.readyState === WebSocket.OPEN || watchWs.readyState === WebSocket.CONNECTING)) return;
-  const proto = window.location.protocol === "https:" ? "wss:" : "ws:";
-  try {
-    const s = new WebSocket(`${proto}//${window.location.host}/ws/watch-count`);
-    watchWs = s;
-    s.onopen = () => {
-      watchReconnectAttempt = 0;
-      clearInterval(watchPollTimer);
-      watchPollTimer = null;
-      if (watchingSlug) sendWatchMsg({ type: "watch:join", matchSlug: watchingSlug });
-      if (hubChatRoom) sendWatchMsg({ type: "chat:join", room: hubChatRoom });
-      if (playerChatRoom) sendWatchMsg({ type: "chat:join", room: playerChatRoom });
-    };
-    s.onmessage = ev => {
-      try {
-        const msg = JSON.parse(String(ev.data));
-        if (!msg || typeof msg !== "object") return;
-        if (msg.type === "watch:sync" || msg.type === "watch:update") {
-          applyWatchSnapshot(msg);
-        } else if (msg.type === "chat:sync" && typeof msg.room === "string") {
-          const incoming = Array.isArray(msg.messages) ? msg.messages.slice(-60) : [];
-          chatRoomCache.set(msg.room, incoming);
-          renderAllVisibleChats();
-        } else if (msg.type === "chat:message" && msg.message && typeof msg.message.room === "string") {
-          const room = msg.message.room;
-          const cur = chatRoomCache.get(room) || [];
-          if (!cur.some(x => x.id === msg.message.id)) {
-            chatRoomCache.set(room, [...cur, msg.message].slice(-60));
-            renderAllVisibleChats();
-          }
-        } else if (msg.type === "chat:error" && typeof msg.message === "string") {
-          showToast(msg.message);
-        }
-      } catch {}
-    };
-    s.onclose = () => {
-      if (watchWs === s) watchWs = null;
-      if (!watchPollTimer) watchPollTimer = setInterval(fetchWatchFallback, 8000);
-      if (!watchReconnectTimer) {
-        const delay = Math.min(10000, 1000 * Math.pow(2, watchReconnectAttempt));
-        watchReconnectAttempt = Math.min(watchReconnectAttempt + 1, 4);
-        watchReconnectTimer = setTimeout(() => { watchReconnectTimer = null; connectWatchSocket(); }, delay);
+function initCloudRealtime() {
+  if (!window.__ssFirebase) return;
+  if (!presenceStarted) {
+    presenceStarted = true;
+    attachPresenceListener();
+    writePresenceHeartbeat(true);
+    presenceHeartbeatTimer = setInterval(() => writePresenceHeartbeat(false), PRESENCE_HEARTBEAT_MS);
+    presencePruneTimer = setInterval(recomputeWatchCounts, 15000);
+    presenceReanchorTimer = setInterval(() => {
+      if (presenceStarted && document.visibilityState === "visible") attachPresenceListener();
+    }, 120000);
+    document.addEventListener("visibilitychange", () => {
+      if (document.visibilityState === "visible" && presenceStarted && Date.now() - lastHeartbeatWriteAt >= 30000) {
+        writePresenceHeartbeat(true);
       }
-    };
-    s.onerror = () => {};
-  } catch {}
+    });
+    window.addEventListener("pagehide", () => {
+      const fb = window.__ssFirebase;
+      if (fb) fb.deleteDoc(fb.doc(fb.db, "presence", presenceSessionId)).catch(() => {});
+    });
+  }
+  if (hubChatRoom) subscribeRoomFirestore(hubChatRoom);
+  if (playerChatRoom) subscribeRoomFirestore(playerChatRoom);
 }
+
+window.addEventListener("ss-firebase-ready", initCloudRealtime);
 
 function cardHtml(m, idx) {
   const i = eventInfo(m);
@@ -4233,8 +4405,7 @@ $$("[data-chat-react]").forEach(btn => {
   };
 });
 
-fetchWatchFallback();
-connectWatchSocket();
+initCloudRealtime();
 joinChatRoom(hubChatRoom);
 loadData();
 })();
