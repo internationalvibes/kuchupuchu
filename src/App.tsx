@@ -5,6 +5,7 @@ import {
   Eye,
   LayoutGrid,
   List,
+  Menu,
   MessageSquare,
   Play,
   Plus,
@@ -87,6 +88,7 @@ export default function App() {
   const [multiViewAudioSlotId, setMultiViewAudioSlotId] = useState<string | null>(null);
   const [chatRoom, setChatRoom] = useState<string>(GLOBAL_CHAT_ROOM);
   const [privacyLocked, setPrivacyLocked] = useState<boolean>(false);
+  const [mobileMenuOpen, setMobileMenuOpen] = useState<boolean>(false);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
   const [watchCounts, setWatchCounts] = useState<WatchCountsState>({
     totalOnline: 0,
@@ -175,9 +177,13 @@ export default function App() {
     }
   }, [activeMatch, multiViewOpen, multiViewSlots, multiViewAudioSlotId, privacyLocked]);
 
-  // '/' shortcut focuses search when player is closed
+  // '/' shortcut focuses search when player is closed, Escape closes mobile drawer
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && mobileMenuOpen) {
+        setMobileMenuOpen(false);
+        return;
+      }
       if (activeMatch) return;
       const tag = (e.target as HTMLElement)?.tagName;
       if (tag === 'INPUT' || tag === 'SELECT' || tag === 'TEXTAREA') return;
@@ -188,7 +194,16 @@ export default function App() {
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [activeMatch]);
+  }, [activeMatch, mobileMenuOpen]);
+
+  useEffect(() => {
+    if (!mobileMenuOpen) return;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    return () => {
+      document.body.style.overflow = prevOverflow;
+    };
+  }, [mobileMenuOpen]);
 
   // Summary counts
   const summary = useMemo(() => {
@@ -558,53 +573,67 @@ export default function App() {
 
   return (
     <div className="min-h-screen flex flex-col bg-transparent text-[#f1f6ff]">
-      {/* Top Bar Contract: Zone 1 Brand — Zone 2 4 Nav Links — Zone 3 1 Primary CTA */}
+      {/* Top Bar Contract: Zone 1 Brand (with mobile Hamburger) — Zone 2 4 Nav Links — Zone 3 1 Primary CTA */}
       <header className="sticky top-0 z-30 bg-[#060b16]/90 backdrop-blur-xl border-b border-[#1c2b4a]">
-        <div className="max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-8">
-          {/* Zone 1: Brand Logo */}
-          <a
-            href="#top"
-            onClick={(e) => {
-              e.preventDefault();
-              resetFilters();
-              window.scrollTo({ top: 0, behavior: 'smooth' });
-            }}
-            className="inline-flex items-center gap-2.5 whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-[#3b82f6] rounded"
-            aria-label="Sports Snap Home"
-          >
-            <img
-              src={BRAND_LOGO_URL}
-              alt="Sports Snap"
-              referrerPolicy="no-referrer"
-              onError={(e) => {
-                e.currentTarget.style.display = 'none';
-                const fb = e.currentTarget.nextElementSibling as HTMLElement | null;
-                if (fb) fb.style.display = 'inline-flex';
-              }}
-              className="h-8 sm:h-9 w-auto object-contain"
-            />
-            <span
-              style={{ display: 'none' }}
-              className="items-center gap-2.5"
+        <div className="max-w-[1440px] mx-auto px-3 sm:px-6 lg:px-8 h-14 lg:h-16 flex items-center justify-between gap-3 lg:gap-8">
+          {/* Zone 1: Mobile Hamburger + Brand Logo */}
+          <div className="flex items-center gap-2 min-w-0 shrink-0">
+            <button
+              type="button"
+              onClick={() => setMobileMenuOpen(true)}
+              data-mobile-menu-btn
+              aria-label="Open menu and sort controls"
+              aria-expanded={mobileMenuOpen}
+              aria-controls="mobile-menu-drawer"
+              className="lg:hidden inline-flex items-center justify-center min-h-[44px] min-w-[44px] -ml-1 rounded-lg text-[#dbeafe] hover:text-white hover:bg-[#111c33] active:bg-[#172544] transition-colors cursor-pointer shrink-0"
             >
-              <span className="inline-flex h-8 w-8 items-center justify-center rounded-lg bg-[#2563eb] text-white shadow-[0_0_16px_rgba(37,99,235,0.45)]">
-                <svg
-                  viewBox="0 0 24 24"
-                  className="w-4 h-4 fill-current"
-                  aria-hidden="true"
-                >
-                  <path d="M13 2L4 14h6l-1 8 9-12h-6l1-8z" />
-                </svg>
-              </span>
-              <span className="font-display text-2xl font-bold tracking-tight text-white">
-                Sports Snap
-              </span>
-            </span>
-          </a>
+              <Menu className="w-5 h-5" />
+            </button>
 
-          {/* Zone 2: 4 Single-line Navigation Links */}
+            <a
+              href="#top"
+              onClick={(e) => {
+                e.preventDefault();
+                resetFilters();
+                window.scrollTo({ top: 0, behavior: 'smooth' });
+              }}
+              className="inline-flex items-center gap-2.5 whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-[#3b82f6] rounded"
+              aria-label="Sports Snap Home"
+            >
+              <img
+                src={BRAND_LOGO_URL}
+                alt="Sports Snap"
+                referrerPolicy="no-referrer"
+                onError={(e) => {
+                  e.currentTarget.style.display = 'none';
+                  const fb = e.currentTarget.nextElementSibling as HTMLElement | null;
+                  if (fb) fb.style.display = 'inline-flex';
+                }}
+                className="h-7 sm:h-9 w-auto object-contain"
+              />
+              <span
+                style={{ display: 'none' }}
+                className="items-center gap-2"
+              >
+                <span className="inline-flex h-7 w-7 sm:h-8 sm:w-8 items-center justify-center rounded-lg bg-[#2563eb] text-white shadow-[0_0_16px_rgba(37,99,235,0.45)]">
+                  <svg
+                    viewBox="0 0 24 24"
+                    className="w-4 h-4 fill-current"
+                    aria-hidden="true"
+                  >
+                    <path d="M13 2L4 14h6l-1 8 9-12h-6l1-8z" />
+                  </svg>
+                </span>
+                <span className="font-display text-xl sm:text-2xl font-bold tracking-tight text-white">
+                  Sports Snap
+                </span>
+              </span>
+            </a>
+          </div>
+
+          {/* Zone 2: 4 Single-line Navigation Links (Desktop lg+) */}
           <nav
-            className="hidden md:flex items-center gap-7"
+            className="hidden lg:flex items-center gap-7"
             aria-label="Primary status navigation"
           >
             {STATUS_NAV.map((item) => {
@@ -635,7 +664,7 @@ export default function App() {
               <button
                 type="button"
                 onClick={() => handleOpenMatch(featuredLiveMatch)}
-                className="px-4 py-2 rounded-lg bg-gradient-to-r from-[#2563eb] to-[#1d4ed8] hover:from-[#3b82f6] hover:to-[#2563eb] text-white text-sm font-semibold inline-flex items-center gap-2 shadow-[0_4px_18px_-2px_rgba(37,99,235,0.55)] transition-all whitespace-nowrap shrink-0 cursor-pointer"
+                className="px-3 sm:px-4 py-2 min-h-[40px] rounded-lg bg-gradient-to-r from-[#2563eb] to-[#1d4ed8] hover:from-[#3b82f6] hover:to-[#2563eb] text-white text-xs sm:text-sm font-semibold inline-flex items-center gap-1.5 sm:gap-2 shadow-[0_4px_18px_-2px_rgba(37,99,235,0.55)] transition-all whitespace-nowrap shrink-0 cursor-pointer"
               >
                 <Play className="w-3.5 h-3.5 fill-current" />
                 <span>Watch Live</span>
@@ -644,7 +673,7 @@ export default function App() {
               <button
                 type="button"
                 onClick={loadData}
-                className="px-4 py-2 rounded-lg border border-[#22355a] bg-[#0f1a30] hover:bg-[#172544] text-white text-sm font-semibold inline-flex items-center gap-2 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                className="px-3 sm:px-4 py-2 min-h-[40px] rounded-lg border border-[#22355a] bg-[#0f1a30] hover:bg-[#172544] text-white text-xs sm:text-sm font-semibold inline-flex items-center gap-1.5 sm:gap-2 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
               >
                 <RefreshCw
                   className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`}
@@ -656,37 +685,281 @@ export default function App() {
         </div>
       </header>
 
-      {/* Mobile Compact Status Filter Strip (visible below md) */}
-      <div className="md:hidden border-b border-[#1c2b4a] bg-[#091121] px-4 py-2 flex items-center gap-2 overflow-x-auto">
-        {STATUS_NAV.map((item) => {
-          const active = statusFilter === item.key;
-          return (
-            <button
-              key={item.key}
-              type="button"
-              onClick={() => setStatusFilter(item.key)}
-              className={`px-3 py-1.5 rounded-md text-xs font-semibold whitespace-nowrap shrink-0 transition-colors ${
-                active
-                  ? 'bg-[#2563eb] text-white shadow-sm'
-                  : 'bg-[#111c33] text-[#8fa6cb]'
-              }`}
-            >
-              {item.label}
-            </button>
-          );
-        })}
-      </div>
+      {/* Mobile Hamburger Slide-Out Drawer (below lg) */}
+      {mobileMenuOpen && (
+        <div
+          id="mobile-menu-drawer"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Mobile menu, sort order and directory"
+          data-mobile-menu-drawer
+          className="fixed inset-0 z-50 lg:hidden flex"
+        >
+          <div
+            onClick={() => setMobileMenuOpen(false)}
+            aria-hidden="true"
+            className="fixed inset-0 bg-[#030712]/80 backdrop-blur-sm"
+          />
 
-      {/* Main Workspace: Sidebar Rail + Content Viewport */}
-      <div className="flex-1 w-full max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-8 py-6 grid grid-cols-1 lg:grid-cols-[260px_1fr] gap-8">
-        {/* Left Navigation & Filter Rail */}
+          <div className="relative z-10 w-[min(86vw,340px)] h-full bg-[#081020] border-r border-[#1c2b4a] shadow-[0_24px_60px_rgba(2,6,18,0.85)] flex flex-col overflow-hidden">
+            {/* Drawer Header */}
+            <div className="px-4 h-14 border-b border-[#182644] flex items-center justify-between gap-3 shrink-0 bg-[#0a1326]">
+              <span className="font-display text-lg font-bold tracking-tight text-white">
+                Menu &amp; Filters
+              </span>
+              <button
+                type="button"
+                onClick={() => setMobileMenuOpen(false)}
+                aria-label="Close menu"
+                data-mobile-menu-close
+                className="min-h-[44px] min-w-[44px] -mr-1.5 rounded-lg inline-flex items-center justify-center text-[#8fa6cb] hover:text-white hover:bg-[#13213c] cursor-pointer"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            {/* Drawer Scrollable Content */}
+            <div className="flex-1 overflow-y-auto px-4 py-4 space-y-6">
+              {/* 1. Sort Order & Layout View */}
+              <section className="space-y-2.5">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-xs font-semibold text-[#8fa6cb]">
+                    Sort Order
+                  </span>
+                  <div className="inline-flex rounded-lg bg-[#0b1324] border border-[#1c2b4a] p-0.5">
+                    <button
+                      type="button"
+                      onClick={() => setViewMode('grid')}
+                      aria-label="Mobile grid view"
+                      className={`min-h-[36px] min-w-[40px] px-2.5 rounded-md inline-flex items-center justify-center gap-1.5 text-xs font-medium transition-colors cursor-pointer ${
+                        viewMode === 'grid'
+                          ? 'bg-[#2563eb] text-white'
+                          : 'text-[#8fa6cb] hover:text-white'
+                      }`}
+                    >
+                      <LayoutGrid className="w-3.5 h-3.5" />
+                      <span>Grid</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setViewMode('list')}
+                      aria-label="Mobile list view"
+                      className={`min-h-[36px] min-w-[40px] px-2.5 rounded-md inline-flex items-center justify-center gap-1.5 text-xs font-medium transition-colors cursor-pointer ${
+                        viewMode === 'list'
+                          ? 'bg-[#2563eb] text-white'
+                          : 'text-[#8fa6cb] hover:text-white'
+                      }`}
+                    >
+                      <List className="w-3.5 h-3.5" />
+                      <span>List</span>
+                    </button>
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 gap-1.5" role="group" aria-label="Sort matches">
+                  {(
+                    [
+                      { value: 'default', label: 'Recommended order' },
+                      { value: 'live', label: 'Live matches first' },
+                      { value: 'name', label: 'Alphabetical (A–Z)' },
+                    ] as const
+                  ).map((opt) => {
+                    const active = sortOption === opt.value;
+                    return (
+                      <button
+                        key={opt.value}
+                        type="button"
+                        data-mobile-sort-option={opt.value}
+                        onClick={() => setSortOption(opt.value)}
+                        className={`min-h-[44px] px-3.5 rounded-lg border text-sm font-medium flex items-center justify-between transition-colors cursor-pointer ${
+                          active
+                            ? 'bg-[#132242] border-[#3b82f6] text-white'
+                            : 'bg-[#0b1324] border-[#1c2b4a] text-[#8fa6cb] hover:text-white'
+                        }`}
+                      >
+                        <span>{opt.label}</span>
+                        {active && <Check className="w-4 h-4 text-[#60a5fa]" />}
+                      </button>
+                    );
+                  })}
+                </div>
+              </section>
+
+              {/* 2. Match Status */}
+              <section className="pt-4 border-t border-[#182644] space-y-2.5">
+                <div className="text-xs font-semibold text-[#8fa6cb]">
+                  Match Status
+                </div>
+                <div className="grid grid-cols-2 gap-2">
+                  {STATUS_NAV.map((item) => {
+                    const active = statusFilter === item.key;
+                    return (
+                      <button
+                        key={item.key}
+                        type="button"
+                        data-mobile-status={item.key}
+                        onClick={() => {
+                          setStatusFilter(item.key);
+                          setMobileMenuOpen(false);
+                        }}
+                        className={`min-h-[44px] px-3 rounded-lg border text-xs font-semibold whitespace-nowrap transition-colors cursor-pointer ${
+                          active
+                            ? 'bg-[#2563eb] border-[#3b82f6] text-white'
+                            : 'bg-[#0b1324] border-[#1c2b4a] text-[#8fa6cb] hover:text-white'
+                        }`}
+                      >
+                        {item.label}
+                      </button>
+                    );
+                  })}
+                </div>
+              </section>
+
+              {/* 3. Sports Directory */}
+              <section className="pt-4 border-t border-[#182644] space-y-2">
+                <div className="text-xs font-semibold text-[#8fa6cb]">
+                  Sports Directory
+                </div>
+                <div className="space-y-1">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      handleSelectDirectoryCategory('ALL');
+                      setMobileMenuOpen(false);
+                    }}
+                    className={`w-full min-h-[44px] flex items-center justify-between gap-3 px-3 rounded-lg text-sm font-medium transition-colors cursor-pointer ${
+                      sportTab === 'ALL' && categoryFilter === 'ALL'
+                        ? 'bg-[#132242] text-white border border-[#2b467a]'
+                        : 'text-[#8fa6cb] hover:text-white hover:bg-[#0e182e] border border-transparent'
+                    }`}
+                  >
+                    <span>All Sports</span>
+                    <span className="font-mono text-xs tabular-nums text-[#8fa6cb]">
+                      {matches.length}
+                    </span>
+                  </button>
+
+                  {categories.map((cat) => {
+                    const lower = cat.name.toLowerCase();
+                    const active =
+                      (lower === 'cricket' && sportTab === 'CRICKET') ||
+                      (lower === 'football' && sportTab === 'FOOTBALL') ||
+                      (lower !== 'cricket' &&
+                        lower !== 'football' &&
+                        categoryFilter === cat.name);
+                    return (
+                      <button
+                        key={cat.name}
+                        type="button"
+                        onClick={() => {
+                          handleSelectDirectoryCategory(cat.name);
+                          setMobileMenuOpen(false);
+                        }}
+                        className={`w-full min-h-[44px] flex items-center justify-between gap-3 px-3 rounded-lg text-sm font-medium transition-colors cursor-pointer ${
+                          active
+                            ? 'bg-[#132242] text-white border border-[#2b467a]'
+                            : 'text-[#8fa6cb] hover:text-white hover:bg-[#0e182e] border border-transparent'
+                        }`}
+                      >
+                        <span className="truncate">{cat.name}</span>
+                        <span className="flex items-center gap-2 font-mono text-xs tabular-nums shrink-0">
+                          {cat.live > 0 && (
+                            <span className="text-[#f87171]">{cat.live} live</span>
+                          )}
+                          <span className="text-[#60779e]">{cat.total}</span>
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </section>
+
+              {/* 4. Feed Summary */}
+              <section className="pt-4 border-t border-[#182644] space-y-2.5">
+                <div className="flex items-center justify-between text-xs font-semibold text-[#8fa6cb]">
+                  <span>Feed Summary</span>
+                  <button
+                    type="button"
+                    onClick={loadData}
+                    className="min-h-[36px] px-2 text-[#60a5fa] hover:underline font-medium cursor-pointer"
+                  >
+                    Sync
+                  </button>
+                </div>
+                <dl className="divide-y divide-[#15213b] text-xs">
+                  <div className="py-2 flex justify-between">
+                    <dt className="text-[#8fa6cb]">Total Fixtures</dt>
+                    <dd className="font-mono tabular-nums text-white font-semibold">
+                      {loading ? '—' : summary.total}
+                    </dd>
+                  </div>
+                  <div className="py-2 flex justify-between">
+                    <dt className="text-[#8fa6cb]">Live Broadcasts</dt>
+                    <dd className="font-mono tabular-nums text-[#f87171] font-semibold">
+                      {loading ? '—' : summary.live}
+                    </dd>
+                  </div>
+                  <div className="py-2 flex justify-between">
+                    <dt className="text-[#8fa6cb]">Upcoming</dt>
+                    <dd className="font-mono tabular-nums text-white font-semibold">
+                      {loading ? '—' : summary.upcoming}
+                    </dd>
+                  </div>
+                  <div className="py-2 flex justify-between">
+                    <dt className="text-[#8fa6cb]">Playable Channels</dt>
+                    <dd className="font-mono tabular-nums text-[#60a5fa] font-semibold">
+                      {loading ? '—' : summary.channels}
+                    </dd>
+                  </div>
+                  <div className="py-2 flex justify-between">
+                    <dt className="text-[#8fa6cb]">Live Watchers</dt>
+                    <dd className="font-mono tabular-nums text-[#38bdf8] font-semibold">
+                      {formatWatchCount(watchCounts.totalWatching)}
+                    </dd>
+                  </div>
+                </dl>
+                {lastUpdated && (
+                  <p className="text-[11px] text-[#60779e]">Updated {lastUpdated}</p>
+                )}
+              </section>
+            </div>
+
+            {/* Drawer Footer Actions */}
+            <div className="p-4 border-t border-[#182644] bg-[#0a1326] flex items-center gap-2 shrink-0">
+              {hasActiveFilters && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    resetFilters();
+                    setMobileMenuOpen(false);
+                  }}
+                  className="flex-1 min-h-[44px] rounded-lg border border-[#22355a] bg-[#0f1a30] text-xs font-semibold text-[#93c5fd] cursor-pointer"
+                >
+                  Reset All
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => setMobileMenuOpen(false)}
+                className="flex-1 min-h-[44px] rounded-lg bg-[#2563eb] hover:bg-[#1d4ed8] text-xs font-semibold text-white cursor-pointer"
+              >
+                Done
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Main Workspace: Sidebar Rail (Desktop lg+) + Clean Search & Content Viewport */}
+      <div className="flex-1 w-full max-w-[1440px] mx-auto px-3.5 sm:px-6 lg:px-8 py-4 lg:py-6 grid grid-cols-1 lg:grid-cols-[260px_1fr] gap-4 lg:gap-8">
+        {/* Left Navigation & Filter Rail (on mobile, only clean Search bar shows inline; Directory/Sort/Summary move to Hamburger Menu) */}
         <aside className="space-y-6">
           {/* Search Input */}
-          <div>
+          <div className="flex items-center gap-2">
             <label htmlFor="match-search" className="sr-only">
               Search teams, leagues, or channels
             </label>
-            <div className="relative">
+            <div className="relative flex-1 min-w-0">
               <Search className="w-4 h-4 text-[#60779e] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
               <input
                 ref={searchInputRef}
@@ -694,7 +967,7 @@ export default function App() {
                 type="search"
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="Search teams, leagues… ( / )"
+                placeholder="Search teams, leagues…"
                 className="w-full h-11 pl-10 pr-9 rounded-lg bg-[#0b1324] border border-[#1c2b4a] text-sm text-white placeholder-[#60779e] focus:outline-none focus:border-[#3b82f6] transition-colors"
               />
               {searchQuery && (
@@ -710,171 +983,174 @@ export default function App() {
             </div>
           </div>
 
-          {/* Sports Directory */}
-          <div>
-            <div className="text-xs font-semibold text-[#8fa6cb] mb-2.5 px-1">
-              Sports Directory
-            </div>
-            <div className="flex lg:flex-col gap-1.5 overflow-x-auto lg:overflow-visible pb-2 lg:pb-0">
-              <button
-                type="button"
-                onClick={() => handleSelectDirectoryCategory('ALL')}
-                className={`flex items-center justify-between gap-3 px-3 py-2 rounded-lg text-sm font-medium whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
-                  sportTab === 'ALL' && categoryFilter === 'ALL'
-                    ? 'bg-[#132242] text-white border border-[#2b467a]'
-                    : 'text-[#8fa6cb] hover:text-white hover:bg-[#0e182e] border border-transparent'
-                }`}
-              >
-                <span>All Sports</span>
-                <span className="font-mono text-xs tabular-nums text-[#8fa6cb]">
-                  {matches.length}
-                </span>
-              </button>
+          {/* Desktop-only Sidebar Controls (moved into Hamburger Menu on mobile < lg) */}
+          <div className="hidden lg:block space-y-6">
+            {/* Sports Directory */}
+            <div>
+              <div className="text-xs font-semibold text-[#8fa6cb] mb-2.5 px-1">
+                Sports Directory
+              </div>
+              <div className="flex flex-col gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => handleSelectDirectoryCategory('ALL')}
+                  className={`flex items-center justify-between gap-3 px-3 py-2 rounded-lg text-sm font-medium whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
+                    sportTab === 'ALL' && categoryFilter === 'ALL'
+                      ? 'bg-[#132242] text-white border border-[#2b467a]'
+                      : 'text-[#8fa6cb] hover:text-white hover:bg-[#0e182e] border border-transparent'
+                  }`}
+                >
+                  <span>All Sports</span>
+                  <span className="font-mono text-xs tabular-nums text-[#8fa6cb]">
+                    {matches.length}
+                  </span>
+                </button>
 
-              {categories.map((cat) => {
-                const lower = cat.name.toLowerCase();
-                const active =
-                  (lower === 'cricket' && sportTab === 'CRICKET') ||
-                  (lower === 'football' && sportTab === 'FOOTBALL') ||
-                  (lower !== 'cricket' &&
-                    lower !== 'football' &&
-                    categoryFilter === cat.name);
-                return (
+                {categories.map((cat) => {
+                  const lower = cat.name.toLowerCase();
+                  const active =
+                    (lower === 'cricket' && sportTab === 'CRICKET') ||
+                    (lower === 'football' && sportTab === 'FOOTBALL') ||
+                    (lower !== 'cricket' &&
+                      lower !== 'football' &&
+                      categoryFilter === cat.name);
+                  return (
+                    <button
+                      key={cat.name}
+                      type="button"
+                      onClick={() => handleSelectDirectoryCategory(cat.name)}
+                      className={`flex items-center justify-between gap-3 px-3 py-2 rounded-lg text-sm font-medium whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
+                        active
+                          ? 'bg-[#132242] text-white border border-[#2b467a]'
+                          : 'text-[#8fa6cb] hover:text-white hover:bg-[#0e182e] border border-transparent'
+                      }`}
+                    >
+                      <span className="truncate">{cat.name}</span>
+                      <span className="flex items-center gap-2 font-mono text-xs tabular-nums shrink-0">
+                        {cat.live > 0 && (
+                          <span className="text-[#f87171]">{cat.live} live</span>
+                        )}
+                        <span className="text-[#60779e]">{cat.total}</span>
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            {/* Sort & View Controls */}
+            <div className="pt-4 border-t border-[#182644] space-y-3">
+              <div className="flex items-center justify-between gap-2">
+                <label
+                  htmlFor="sort-select"
+                  className="text-xs font-semibold text-[#8fa6cb]"
+                >
+                  Sort Order
+                </label>
+                <div className="inline-flex rounded-lg bg-[#0b1324] border border-[#1c2b4a] p-0.5">
                   <button
-                    key={cat.name}
                     type="button"
-                    onClick={() => handleSelectDirectoryCategory(cat.name)}
-                    className={`flex items-center justify-between gap-3 px-3 py-2 rounded-lg text-sm font-medium whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
-                      active
-                        ? 'bg-[#132242] text-white border border-[#2b467a]'
-                        : 'text-[#8fa6cb] hover:text-white hover:bg-[#0e182e] border border-transparent'
+                    onClick={() => setViewMode('grid')}
+                    aria-label="Grid view"
+                    title="Grid view"
+                    className={`p-1.5 rounded-md transition-colors ${
+                      viewMode === 'grid'
+                        ? 'bg-[#172544] text-white'
+                        : 'text-[#60779e] hover:text-white'
                     }`}
                   >
-                    <span className="truncate">{cat.name}</span>
-                    <span className="flex items-center gap-2 font-mono text-xs tabular-nums shrink-0">
-                      {cat.live > 0 && (
-                        <span className="text-[#f87171]">{cat.live} live</span>
-                      )}
-                      <span className="text-[#60779e]">{cat.total}</span>
-                    </span>
+                    <LayoutGrid className="w-3.5 h-3.5" />
                   </button>
-                );
-              })}
-            </div>
-          </div>
-
-          {/* Sort & View Controls */}
-          <div className="pt-4 border-t border-[#182644] space-y-3">
-            <div className="flex items-center justify-between gap-2">
-              <label
-                htmlFor="sort-select"
-                className="text-xs font-semibold text-[#8fa6cb]"
+                  <button
+                    type="button"
+                    onClick={() => setViewMode('list')}
+                    aria-label="Compact list view"
+                    title="Compact list view"
+                    className={`p-1.5 rounded-md transition-colors ${
+                      viewMode === 'list'
+                        ? 'bg-[#172544] text-white'
+                        : 'text-[#60779e] hover:text-white'
+                    }`}
+                  >
+                    <List className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+              </div>
+              <select
+                id="sort-select"
+                value={sortOption}
+                onChange={(e) => setSortOption(e.target.value as SortOption)}
+                className="w-full h-10 px-3 rounded-lg bg-[#0b1324] border border-[#1c2b4a] text-sm text-white focus:outline-none focus:border-[#3b82f6] cursor-pointer"
               >
-                Sort Order
-              </label>
-              <div className="inline-flex rounded-lg bg-[#0b1324] border border-[#1c2b4a] p-0.5">
+                <option value="default" className="bg-[#0b1324]">Recommended order</option>
+                <option value="live" className="bg-[#0b1324]">Live matches first</option>
+                <option value="name" className="bg-[#0b1324]">Alphabetical (A–Z)</option>
+              </select>
+            </div>
+
+            {/* Unboxed Tabular Summary */}
+            <div className="pt-4 border-t border-[#182644] space-y-2.5">
+              <div className="flex items-center justify-between text-xs font-semibold text-[#8fa6cb]">
+                <span>Feed Summary</span>
                 <button
                   type="button"
-                  onClick={() => setViewMode('grid')}
-                  aria-label="Grid view"
-                  title="Grid view"
-                  className={`p-1.5 rounded-md transition-colors ${
-                    viewMode === 'grid'
-                      ? 'bg-[#172544] text-white'
-                      : 'text-[#60779e] hover:text-white'
-                  }`}
+                  onClick={loadData}
+                  className="text-[#60a5fa] hover:underline font-medium cursor-pointer"
                 >
-                  <LayoutGrid className="w-3.5 h-3.5" />
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setViewMode('list')}
-                  aria-label="Compact list view"
-                  title="Compact list view"
-                  className={`p-1.5 rounded-md transition-colors ${
-                    viewMode === 'list'
-                      ? 'bg-[#172544] text-white'
-                      : 'text-[#60779e] hover:text-white'
-                  }`}
-                >
-                  <List className="w-3.5 h-3.5" />
+                  Sync
                 </button>
               </div>
+              <dl className="divide-y divide-[#15213b] text-xs">
+                <div className="py-2 flex justify-between">
+                  <dt className="text-[#8fa6cb]">Total Fixtures</dt>
+                  <dd className="font-mono tabular-nums text-white font-semibold">
+                    {loading ? '—' : summary.total}
+                  </dd>
+                </div>
+                <div className="py-2 flex justify-between">
+                  <dt className="text-[#8fa6cb]">Live Broadcasts</dt>
+                  <dd className="font-mono tabular-nums text-[#f87171] font-semibold">
+                    {loading ? '—' : summary.live}
+                  </dd>
+                </div>
+                <div className="py-2 flex justify-between">
+                  <dt className="text-[#8fa6cb]">Upcoming</dt>
+                  <dd className="font-mono tabular-nums text-white font-semibold">
+                    {loading ? '—' : summary.upcoming}
+                  </dd>
+                </div>
+                <div className="py-2 flex justify-between">
+                  <dt className="text-[#8fa6cb]">Playable Channels</dt>
+                  <dd className="font-mono tabular-nums text-[#60a5fa] font-semibold">
+                    {loading ? '—' : summary.channels}
+                  </dd>
+                </div>
+                <div className="py-2 flex justify-between">
+                  <dt className="text-[#8fa6cb]">Live Watchers</dt>
+                  <dd
+                    data-total-watching
+                    className="font-mono tabular-nums text-[#38bdf8] font-semibold"
+                  >
+                    {formatWatchCount(watchCounts.totalWatching)}
+                  </dd>
+                </div>
+              </dl>
+              {lastUpdated && (
+                <p className="text-[11px] text-[#60779e] pt-1">
+                  Updated {lastUpdated}
+                </p>
+              )}
             </div>
-            <select
-              id="sort-select"
-              value={sortOption}
-              onChange={(e) => setSortOption(e.target.value as SortOption)}
-              className="w-full h-10 px-3 rounded-lg bg-[#0b1324] border border-[#1c2b4a] text-sm text-white focus:outline-none focus:border-[#3b82f6] cursor-pointer"
-            >
-              <option value="default" className="bg-[#0b1324]">Recommended order</option>
-              <option value="live" className="bg-[#0b1324]">Live matches first</option>
-              <option value="name" className="bg-[#0b1324]">Alphabetical (A–Z)</option>
-            </select>
-          </div>
-
-          {/* Unboxed Tabular Summary */}
-          <div className="pt-4 border-t border-[#182644] space-y-2.5">
-            <div className="flex items-center justify-between text-xs font-semibold text-[#8fa6cb]">
-              <span>Feed Summary</span>
-              <button
-                type="button"
-                onClick={loadData}
-                className="text-[#60a5fa] hover:underline font-medium cursor-pointer"
-              >
-                Sync
-              </button>
-            </div>
-            <dl className="divide-y divide-[#15213b] text-xs">
-              <div className="py-2 flex justify-between">
-                <dt className="text-[#8fa6cb]">Total Fixtures</dt>
-                <dd className="font-mono tabular-nums text-white font-semibold">
-                  {loading ? '—' : summary.total}
-                </dd>
-              </div>
-              <div className="py-2 flex justify-between">
-                <dt className="text-[#8fa6cb]">Live Broadcasts</dt>
-                <dd className="font-mono tabular-nums text-[#f87171] font-semibold">
-                  {loading ? '—' : summary.live}
-                </dd>
-              </div>
-              <div className="py-2 flex justify-between">
-                <dt className="text-[#8fa6cb]">Upcoming</dt>
-                <dd className="font-mono tabular-nums text-white font-semibold">
-                  {loading ? '—' : summary.upcoming}
-                </dd>
-              </div>
-              <div className="py-2 flex justify-between">
-                <dt className="text-[#8fa6cb]">Playable Channels</dt>
-                <dd className="font-mono tabular-nums text-[#60a5fa] font-semibold">
-                  {loading ? '—' : summary.channels}
-                </dd>
-              </div>
-              <div className="py-2 flex justify-between">
-                <dt className="text-[#8fa6cb]">Live Watchers</dt>
-                <dd
-                  data-total-watching
-                  className="font-mono tabular-nums text-[#38bdf8] font-semibold"
-                >
-                  {formatWatchCount(watchCounts.totalWatching)}
-                </dd>
-              </div>
-            </dl>
-            {lastUpdated && (
-              <p className="text-[11px] text-[#60779e] pt-1">
-                Updated {lastUpdated}
-              </p>
-            )}
           </div>
         </aside>
 
         {/* Main Content Viewport */}
-        <main className="min-w-0 space-y-6">
+        <main className="min-w-0 space-y-5 lg:space-y-6">
           {/* Primary Priority Tabs: Cricket (1st), Football (2nd), Others (3rd) */}
           <div
             role="tablist"
             aria-label="Sport category tabs"
-            className="grid grid-cols-3 gap-2 p-1.5 rounded-xl bg-[#0b1324] border border-[#1c2b4a]"
+            className="grid grid-cols-3 gap-1.5 sm:gap-2 p-1 sm:p-1.5 rounded-xl bg-[#0b1324] border border-[#1c2b4a]"
           >
             {SPORT_TABS.map((tab) => {
               const active = sportTab === tab.key;
@@ -886,7 +1162,7 @@ export default function App() {
                   role="tab"
                   aria-selected={active}
                   onClick={() => handleSelectSportTab(tab.key)}
-                  className={`flex items-center justify-between gap-2 px-3.5 sm:px-5 py-3 rounded-lg text-sm font-semibold transition-all cursor-pointer whitespace-nowrap ${
+                  className={`flex flex-col sm:flex-row items-start sm:items-center justify-between gap-0.5 sm:gap-2 px-3 sm:px-5 py-2 sm:py-3 rounded-lg text-sm font-semibold transition-all cursor-pointer whitespace-nowrap min-w-0 ${
                     active
                       ? 'bg-gradient-to-b from-[#3b82f6] to-[#2563eb] text-white shadow-[0_6px_20px_-4px_rgba(37,99,235,0.6)]'
                       : 'text-[#8fa6cb] hover:text-white hover:bg-[#111c33]'
@@ -896,7 +1172,7 @@ export default function App() {
                     {tab.label}
                   </span>
                   <span
-                    className={`flex items-center gap-2 font-mono text-xs tabular-nums ${
+                    className={`flex items-center gap-1.5 sm:gap-2 font-mono text-[11px] sm:text-xs tabular-nums ${
                       active ? 'text-white/90' : 'text-[#60779e]'
                     }`}
                   >
@@ -922,9 +1198,9 @@ export default function App() {
           </div>
 
           {/* Section Header */}
-          <div className="flex flex-wrap items-baseline justify-between gap-4 border-b border-[#182644] pb-3">
+          <div className="flex flex-wrap items-baseline justify-between gap-2.5 sm:gap-4 border-b border-[#182644] pb-3">
             <div>
-              <h2 className="font-display text-2xl sm:text-3xl font-bold tracking-tight text-white">
+              <h2 className="font-display text-xl sm:text-3xl font-bold tracking-tight text-white">
                 {statusFilter === 'LIVE'
                   ? 'Live Broadcasts'
                   : statusFilter === 'UPCOMING'
@@ -1307,7 +1583,7 @@ const MatchCard: React.FC<{
   return (
     <article
       onClick={() => onSelect(match)}
-      className={`group rounded-xl border border-[#1c2b4a] bg-[#0b1324] p-5 flex flex-col justify-between gap-4 transition-all duration-150 ${
+      className={`group rounded-xl border border-[#1c2b4a] bg-[#0b1324] p-4 sm:p-5 flex flex-col justify-between gap-3.5 sm:gap-4 transition-all duration-150 ${
         playable
           ? 'cursor-pointer hover:border-[#3b82f6]/65 hover:bg-[#0f1a30] hover:-translate-y-0.5 hover:shadow-[0_14px_30px_-14px_rgba(37,99,235,0.45)]'
           : 'opacity-80 cursor-default'

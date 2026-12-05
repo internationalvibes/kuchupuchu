@@ -121,6 +121,7 @@ html, body {
   color: var(--text);
   font: 15px/1.5 var(--font-sans);
   min-height: 100vh;
+  overflow-x: clip;
   -webkit-font-smoothing: antialiased;
   -webkit-user-select: none;
   -moz-user-select: none;
@@ -254,26 +255,200 @@ a { color: inherit; text-decoration: none; }
 }
 .primary-cta.secondary:hover { background: var(--surface-3); }
 
-/* Mobile Nav Strip */
-.mobile-nav {
-  display: none;
-  border-bottom: 1px solid #1c2b4a;
-  background: #091121;
-  padding: 8px 16px;
+.topbar-left {
+  display: inline-flex;
+  align-items: center;
   gap: 8px;
-  overflow-x: auto;
-}
-.mobile-nav-btn {
-  padding: 6px 12px;
-  border-radius: 6px;
-  font-size: 12px;
-  font-weight: 600;
-  background: var(--surface-2);
-  color: var(--muted);
-  white-space: nowrap;
+  min-width: 0;
   flex-shrink: 0;
 }
-.mobile-nav-btn.active { background: var(--accent); color: #ffffff; }
+.hamburger-btn {
+  display: none;
+  align-items: center;
+  justify-content: center;
+  min-width: 44px;
+  min-height: 44px;
+  margin-left: -6px;
+  border-radius: 8px;
+  color: #dbeafe;
+  transition: background 0.15s, color 0.15s;
+}
+.hamburger-btn:hover { background: var(--surface-2); color: #fff; }
+.hamburger-btn svg { width: 20px; height: 20px; }
+
+/* Mobile Hamburger Slide-Out Drawer */
+.m-drawer-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 95;
+  display: none;
+}
+.m-drawer-overlay.open { display: flex; }
+.m-drawer-backdrop {
+  position: fixed;
+  inset: 0;
+  background: rgba(3, 7, 18, 0.8);
+  backdrop-filter: blur(4px);
+}
+.m-drawer-panel {
+  position: relative;
+  z-index: 2;
+  width: min(86vw, 340px);
+  height: 100%;
+  background: #081020;
+  border-right: 1px solid #1c2b4a;
+  box-shadow: 0 24px 60px rgba(2, 6, 18, 0.85);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+.m-drawer-head {
+  height: 56px;
+  padding: 0 16px;
+  background: #0a1326;
+  border-bottom: 1px solid #182644;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-shrink: 0;
+}
+.m-drawer-title {
+  font-family: var(--font-display);
+  font-size: 18px;
+  font-weight: 700;
+  color: #fff;
+}
+.m-drawer-close {
+  min-width: 44px;
+  min-height: 44px;
+  margin-right: -6px;
+  border-radius: 8px;
+  color: var(--muted);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+.m-drawer-close:hover { background: #13213c; color: #fff; }
+.m-drawer-body {
+  flex: 1;
+  overflow-y: auto;
+  padding: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+.m-drawer-sec {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.m-drawer-sec + .m-drawer-sec {
+  padding-top: 16px;
+  border-top: 1px solid #182644;
+}
+.m-drawer-label {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--muted);
+}
+.m-sort-group {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 6px;
+}
+.m-sort-opt {
+  min-height: 44px;
+  padding: 0 14px;
+  border-radius: 8px;
+  background: var(--surface-1);
+  border: 1px solid var(--border);
+  color: var(--muted);
+  font-size: 14px;
+  font-weight: 500;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  transition: background 0.15s, border-color 0.15s, color 0.15s;
+}
+.m-sort-opt.active {
+  background: #132242;
+  border-color: var(--accent-bright);
+  color: #fff;
+}
+.m-status-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+.m-status-btn {
+  min-height: 44px;
+  padding: 0 12px;
+  border-radius: 8px;
+  background: var(--surface-1);
+  border: 1px solid var(--border);
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.m-status-btn.active {
+  background: var(--accent);
+  border-color: var(--accent-bright);
+  color: #fff;
+}
+.m-view-switch {
+  display: inline-flex;
+  background: var(--surface-1);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 2px;
+}
+.m-view-btn {
+  min-height: 36px;
+  padding: 0 10px;
+  border-radius: 6px;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 500;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.m-view-btn.active { background: var(--accent); color: #fff; }
+.m-drawer-foot {
+  padding: 14px 16px;
+  background: #0a1326;
+  border-top: 1px solid #182644;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+.m-drawer-done {
+  flex: 1;
+  min-height: 44px;
+  border-radius: 8px;
+  background: var(--accent);
+  color: #fff;
+  font-size: 12px;
+  font-weight: 600;
+}
+.m-drawer-reset {
+  flex: 1;
+  min-height: 44px;
+  border-radius: 8px;
+  background: #0f1a30;
+  border: 1px solid #22355a;
+  color: var(--accent-ice);
+  font-size: 12px;
+  font-weight: 600;
+}
+.rail-desktop-only {
+  display: flex;
+  flex-direction: column;
+  gap: 22px;
+}
 
 /* Studio Workspace */
 .workspace {
@@ -2130,18 +2305,27 @@ a { color: inherit; text-decoration: none; }
   .cards-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 @media (max-width: 960px) {
-  .workspace { grid-template-columns: minmax(0, 1fr); gap: 20px; }
+  .topbar-inner { height: 56px; padding: 0 12px; gap: 12px; }
+  .brand-logo-img { height: 28px; }
+  .brand-name { font-size: 20px; }
+  .primary-cta { padding: 7px 12px; font-size: 12px; min-height: 38px; }
+  .topnav { display: none; }
+  .hamburger-btn { display: inline-flex; }
+  .workspace { grid-template-columns: minmax(0, 1fr); gap: 16px; padding: 14px 14px 36px; }
   .rail { min-width: 0; max-width: 100%; }
-  .cat-list { flex-direction: row; overflow-x: auto; padding-bottom: 6px; max-width: 100%; }
+  .rail-desktop-only { display: none; }
+  .main-col { gap: 18px; }
+  .sport-tabs { gap: 6px; padding: 4px; }
+  .sport-tab { flex-direction: column; align-items: flex-start; gap: 2px; padding: 8px 10px; min-width: 0; }
+  .sport-tab-label { font-size: 16px; }
+  .sport-tab-meta { font-size: 11px; gap: 6px; }
+  .section-head h2 { font-size: 22px; }
+  .card { padding: 14px 16px; gap: 14px; }
   .player-main { grid-template-columns: minmax(0, 1fr); }
   .side-panel { border-left: none; border-top: 1px solid var(--border); max-height: 330px; }
   .video-stage { min-height: 240px; aspect-ratio: 16/9; }
 }
 @media (max-width: 760px) {
-  .topnav { display: none; }
-  .mobile-nav { display: flex; }
-  .sport-tab { padding: 10px 12px; }
-  .sport-tab-label { font-size: 16px; }
   .cards-grid { grid-template-columns: 1fr; }
 }
 @media (prefers-reduced-motion: reduce) {
@@ -2152,15 +2336,23 @@ a { color: inherit; text-decoration: none; }
 <body>
 <header class="topbar">
   <div class="topbar-inner">
-    <a href="#top" class="brand" id="brandReset" aria-label="Sports Snap Home">
-      <img src="https://i.ibb.co/BTM5dLF/sportssnap-logo.png" alt="Sports Snap" referrerpolicy="no-referrer" class="brand-logo-img" onerror="this.style.display='none';this.nextElementSibling.style.display='inline-flex';">
-      <span style="display:none;align-items:center;gap:10px">
-        <span class="brand-mark" aria-hidden="true">
-          <svg viewBox="0 0 24 24"><path d="M13 2L4 14h6l-1 8 9-12h-6l1-8z"/></svg>
+    <div class="topbar-left">
+      <button type="button" class="hamburger-btn" id="mobileMenuBtn" data-mobile-menu-btn aria-label="Open menu and sort controls" aria-expanded="false" aria-controls="mobileMenuDrawer">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <line x1="4" y1="6" x2="20" y2="6"/><line x1="4" y1="12" x2="20" y2="12"/><line x1="4" y1="18" x2="20" y2="18"/>
+        </svg>
+      </button>
+
+      <a href="#top" class="brand" id="brandReset" aria-label="Sports Snap Home">
+        <img src="https://i.ibb.co/BTM5dLF/sportssnap-logo.png" alt="Sports Snap" referrerpolicy="no-referrer" class="brand-logo-img" onerror="this.style.display='none';this.nextElementSibling.style.display='inline-flex';">
+        <span style="display:none;align-items:center;gap:8px">
+          <span class="brand-mark" aria-hidden="true">
+            <svg viewBox="0 0 24 24"><path d="M13 2L4 14h6l-1 8 9-12h-6l1-8z"/></svg>
+          </span>
+          <span class="brand-name">Sports Snap</span>
         </span>
-        <span class="brand-name">Sports Snap</span>
-      </span>
-    </a>
+      </a>
+    </div>
 
     <nav class="topnav" aria-label="Primary status navigation">
       <button type="button" class="topnav-link active" data-status="ALL">All Matches</button>
@@ -2173,11 +2365,68 @@ a { color: inherit; text-decoration: none; }
   </div>
 </header>
 
-<div class="mobile-nav" aria-label="Mobile status navigation">
-  <button type="button" class="mobile-nav-btn active" data-status="ALL">All Matches</button>
-  <button type="button" class="mobile-nav-btn" data-status="LIVE">Live Now</button>
-  <button type="button" class="mobile-nav-btn" data-status="UPCOMING">Upcoming</button>
-  <button type="button" class="mobile-nav-btn" data-status="ENDED">Finished</button>
+<div class="m-drawer-overlay" id="mobileMenuDrawer" data-mobile-menu-drawer role="dialog" aria-modal="true" aria-label="Mobile menu, sort order and directory">
+  <div class="m-drawer-backdrop" id="mobileMenuBackdrop"></div>
+  <div class="m-drawer-panel">
+    <div class="m-drawer-head">
+      <span class="m-drawer-title">Menu &amp; Filters</span>
+      <button type="button" class="m-drawer-close" id="mobileMenuCloseBtn" data-mobile-menu-close aria-label="Close menu">✕</button>
+    </div>
+
+    <div class="m-drawer-body">
+      <section class="m-drawer-sec">
+        <div class="sort-head" style="margin-bottom:0">
+          <span class="m-drawer-label">Sort Order</span>
+          <div class="m-view-switch">
+            <button type="button" class="m-view-btn active" id="mGridViewBtn" aria-label="Mobile grid view">▦ Grid</button>
+            <button type="button" class="m-view-btn" id="mListViewBtn" aria-label="Mobile list view">☰ List</button>
+          </div>
+        </div>
+        <div class="m-sort-group" role="group" aria-label="Sort matches">
+          <button type="button" class="m-sort-opt active" data-mobile-sort-option="default"><span>Recommended order</span><span class="m-sort-check" aria-hidden="true">✓</span></button>
+          <button type="button" class="m-sort-opt" data-mobile-sort-option="live"><span>Live matches first</span><span class="m-sort-check" aria-hidden="true" style="display:none">✓</span></button>
+          <button type="button" class="m-sort-opt" data-mobile-sort-option="name"><span>Alphabetical (A–Z)</span><span class="m-sort-check" aria-hidden="true" style="display:none">✓</span></button>
+        </div>
+      </section>
+
+      <section class="m-drawer-sec">
+        <div class="m-drawer-label">Match Status</div>
+        <div class="m-status-grid">
+          <button type="button" class="m-status-btn active" data-status="ALL" data-mobile-status="ALL">All Matches</button>
+          <button type="button" class="m-status-btn" data-status="LIVE" data-mobile-status="LIVE">Live Now</button>
+          <button type="button" class="m-status-btn" data-status="UPCOMING" data-mobile-status="UPCOMING">Upcoming</button>
+          <button type="button" class="m-status-btn" data-status="ENDED" data-mobile-status="ENDED">Finished</button>
+        </div>
+      </section>
+
+      <section class="m-drawer-sec">
+        <div class="m-drawer-label">Sports Directory</div>
+        <div class="cat-list" id="mobileCategoryList">
+          <button type="button" class="cat-btn active" data-category="ALL"><span>All Sports</span></button>
+        </div>
+      </section>
+
+      <section class="m-drawer-sec">
+        <div class="sort-head" style="margin-bottom:0">
+          <span class="m-drawer-label">Feed Summary</span>
+          <button type="button" class="link-accent" id="mSyncBtn" style="font-size:12px">Sync</button>
+        </div>
+        <div class="summary-list">
+          <div class="summary-row"><span>Total Fixtures</span><strong id="mSumTotal">—</strong></div>
+          <div class="summary-row"><span>Live Broadcasts</span><strong class="live-num" id="mSumLive">—</strong></div>
+          <div class="summary-row"><span>Upcoming</span><strong id="mSumUpcoming">—</strong></div>
+          <div class="summary-row"><span>Playable Channels</span><strong class="accent-num" id="mSumChannels">—</strong></div>
+          <div class="summary-row"><span>Live Watchers</span><strong class="accent-num" id="mSumWatching">0</strong></div>
+        </div>
+        <div class="updated-time" id="mUpdatedLabel" style="margin-top:0">Connecting to feed…</div>
+      </section>
+    </div>
+
+    <div class="m-drawer-foot">
+      <button type="button" class="m-drawer-reset" id="mobileResetBtn" style="display:none">Reset All</button>
+      <button type="button" class="m-drawer-done" id="mobileMenuDoneBtn">Done</button>
+    </div>
+  </div>
 </div>
 
 <div class="workspace">
@@ -2186,45 +2435,47 @@ a { color: inherit; text-decoration: none; }
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
         <circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/>
       </svg>
-      <input id="searchInput" class="search-input" type="search" placeholder="Search teams, leagues… ( / )" autocomplete="off" aria-label="Search fixtures">
+      <input id="searchInput" class="search-input" type="search" placeholder="Search teams, leagues…" autocomplete="off" aria-label="Search fixtures">
       <button type="button" id="searchClear" class="search-clear" aria-label="Clear search">✕</button>
     </div>
 
-    <div>
-      <div class="rail-label">Sports Directory</div>
-      <div class="cat-list" id="categoryList">
-        <button type="button" class="cat-btn active" data-category="ALL"><span>All Sports</span></button>
-      </div>
-    </div>
-
-    <div class="rail-section">
-      <div class="sort-head">
-        <label for="sortSelect" class="rail-label" style="margin:0;padding:0">Sort Order</label>
-        <div class="view-toggle">
-          <button type="button" class="view-btn active" id="gridViewBtn" title="Grid View" aria-label="Grid View">▦</button>
-          <button type="button" class="view-btn" id="listViewBtn" title="List View" aria-label="Compact List View">☰</button>
+    <div class="rail-desktop-only">
+      <div>
+        <div class="rail-label">Sports Directory</div>
+        <div class="cat-list" id="categoryList">
+          <button type="button" class="cat-btn active" data-category="ALL"><span>All Sports</span></button>
         </div>
       </div>
-      <select id="sortSelect" class="select-box" aria-label="Sort matches">
-        <option value="default">Recommended order</option>
-        <option value="live">Live matches first</option>
-        <option value="name">Alphabetical (A–Z)</option>
-      </select>
-    </div>
 
-    <div class="rail-section">
-      <div class="sort-head">
-        <span class="rail-label" style="margin:0;padding:0">Feed Summary</span>
-        <button type="button" class="link-accent" id="syncBtn" style="font-size:12px">Sync</button>
+      <div class="rail-section">
+        <div class="sort-head">
+          <label for="sortSelect" class="rail-label" style="margin:0;padding:0">Sort Order</label>
+          <div class="view-toggle">
+            <button type="button" class="view-btn active" id="gridViewBtn" title="Grid View" aria-label="Grid View">▦</button>
+            <button type="button" class="view-btn" id="listViewBtn" title="List View" aria-label="Compact List View">☰</button>
+          </div>
+        </div>
+        <select id="sortSelect" class="select-box" aria-label="Sort matches">
+          <option value="default">Recommended order</option>
+          <option value="live">Live matches first</option>
+          <option value="name">Alphabetical (A–Z)</option>
+        </select>
       </div>
-      <div class="summary-list">
-        <div class="summary-row"><span>Total Fixtures</span><strong id="sumTotal">—</strong></div>
-        <div class="summary-row"><span>Live Broadcasts</span><strong class="live-num" id="sumLive">—</strong></div>
-        <div class="summary-row"><span>Upcoming</span><strong id="sumUpcoming">—</strong></div>
-        <div class="summary-row"><span>Playable Channels</span><strong class="accent-num" id="sumChannels">—</strong></div>
-        <div class="summary-row"><span>Live Watchers</span><strong class="accent-num" id="sumWatching">0</strong></div>
+
+      <div class="rail-section">
+        <div class="sort-head">
+          <span class="rail-label" style="margin:0;padding:0">Feed Summary</span>
+          <button type="button" class="link-accent" id="syncBtn" style="font-size:12px">Sync</button>
+        </div>
+        <div class="summary-list">
+          <div class="summary-row"><span>Total Fixtures</span><strong id="sumTotal">—</strong></div>
+          <div class="summary-row"><span>Live Broadcasts</span><strong class="live-num" id="sumLive">—</strong></div>
+          <div class="summary-row"><span>Upcoming</span><strong id="sumUpcoming">—</strong></div>
+          <div class="summary-row"><span>Playable Channels</span><strong class="accent-num" id="sumChannels">—</strong></div>
+          <div class="summary-row"><span>Live Watchers</span><strong class="accent-num" id="sumWatching">0</strong></div>
+        </div>
+        <div class="updated-time" id="updatedLabel">Connecting to feed…</div>
       </div>
-      <div class="updated-time" id="updatedLabel">Connecting to feed…</div>
     </div>
   </aside>
 
@@ -3014,8 +3265,11 @@ function matchWatchCount(m) {
 }
 
 function updateWatchDom() {
+  const txt = formatWatchCount(watchState.totalWatching);
   const sumEl = $("#sumWatching");
-  if (sumEl) sumEl.textContent = formatWatchCount(watchState.totalWatching);
+  if (sumEl) sumEl.textContent = txt;
+  const mSumEl = $("#mSumWatching");
+  if (mSumEl) mSumEl.textContent = txt;
   const onlineEl = $("#hubChatOnline");
   if (onlineEl) onlineEl.textContent = `${formatWatchCount(watchState.totalOnline)} online`;
 
@@ -4097,40 +4351,68 @@ function renderCategories() {
     </button>`;
   }).join("");
 
-  const list = $("#categoryList");
-  list.innerHTML = html;
-  list.querySelectorAll("[data-category]").forEach(btn => {
-    btn.onclick = () => {
-      const val = btn.dataset.category;
-      if (val === "ALL") {
-        sportTab = "ALL";
-        categoryFilter = "ALL";
-      } else {
-        const lower = val.toLowerCase();
-        if (lower === PRIORITY_CATEGORY) {
-          sportTab = "CRICKET";
-          categoryFilter = "ALL";
-        } else if (lower === SECOND_PRIORITY_CATEGORY) {
-          sportTab = "FOOTBALL";
+  ["#categoryList", "#mobileCategoryList"].forEach(sel => {
+    const list = $(sel);
+    if (!list) return;
+    list.innerHTML = html;
+    list.querySelectorAll("[data-category]").forEach(btn => {
+      btn.onclick = () => {
+        const val = btn.dataset.category;
+        if (val === "ALL") {
+          sportTab = "ALL";
           categoryFilter = "ALL";
         } else {
-          sportTab = "OTHERS";
-          categoryFilter = val;
+          const lower = val.toLowerCase();
+          if (lower === PRIORITY_CATEGORY) {
+            sportTab = "CRICKET";
+            categoryFilter = "ALL";
+          } else if (lower === SECOND_PRIORITY_CATEGORY) {
+            sportTab = "FOOTBALL";
+            categoryFilter = "ALL";
+          } else {
+            sportTab = "OTHERS";
+            categoryFilter = val;
+          }
         }
-      }
-      renderCategories();
-      render();
-    };
+        renderCategories();
+        render();
+        if (sel === "#mobileCategoryList") setMobileMenuOpen(false);
+      };
+    });
   });
 }
 
+function setMobileMenuOpen(open) {
+  const drawer = $("#mobileMenuDrawer");
+  const btn = $("#mobileMenuBtn");
+  if (!drawer) return;
+  drawer.classList.toggle("open", open);
+  if (btn) btn.setAttribute("aria-expanded", open ? "true" : "false");
+  document.body.style.overflow = open ? "hidden" : "";
+}
+
+function syncMobileControlsState() {
+  const sortVal = $("#sortSelect")?.value || "default";
+  $$("[data-mobile-sort-option]").forEach(btn => {
+    const isMatch = btn.dataset.mobileSortOption === sortVal;
+    btn.classList.toggle("active", isMatch);
+    const chk = btn.querySelector(".m-sort-check");
+    if (chk) chk.style.display = isMatch ? "inline" : "none";
+  });
+  $("#mGridViewBtn")?.classList.toggle("active", viewMode === "grid");
+  $("#mListViewBtn")?.classList.toggle("active", viewMode === "list");
+}
+
 function render() {
-  $$(".topnav-link, .mobile-nav-btn").forEach(b => b.classList.toggle("active", b.dataset.status === statusFilter));
+  $$(".topnav-link, .m-status-btn").forEach(b => b.classList.toggle("active", b.dataset.status === statusFilter));
   const q = $("#searchInput").value.trim();
   $("#searchClear").classList.toggle("show", Boolean(q));
 
   const hasFilters = statusFilter !== "ALL" || categoryFilter !== "ALL" || q !== "" || $("#sortSelect").value !== "default";
   $("#resetFiltersBtn").style.display = hasFilters ? "inline" : "none";
+  const mReset = $("#mobileResetBtn");
+  if (mReset) mReset.style.display = hasFilters ? "inline-flex" : "none";
+  syncMobileControlsState();
 
   const labels = { ALL: "All Fixtures", LIVE: "Live Broadcasts", UPCOMING: "Upcoming Fixtures", ENDED: "Finished Events" };
   const tabLabel = sportTab === "CRICKET"
@@ -5062,7 +5344,13 @@ async function loadData() {
     $("#sumLive").textContent = liveN;
     $("#sumUpcoming").textContent = upN;
     $("#sumChannels").textContent = chN.toLocaleString();
-    $("#updatedLabel").textContent = data.last_update_time ? "Updated " + data.last_update_time : "Feed synced";
+    const updTxt = data.last_update_time ? "Updated " + data.last_update_time : "Feed synced";
+    $("#updatedLabel").textContent = updTxt;
+    if ($("#mSumTotal")) $("#mSumTotal").textContent = totalN;
+    if ($("#mSumLive")) $("#mSumLive").textContent = liveN;
+    if ($("#mSumUpcoming")) $("#mSumUpcoming").textContent = upN;
+    if ($("#mSumChannels")) $("#mSumChannels").textContent = chN.toLocaleString();
+    if ($("#mUpdatedLabel")) $("#mUpdatedLabel").textContent = updTxt;
 
     let firstPlayable = allMatches.findIndex(m => isLive(m) && validStreams(m).length > 0 && isCricket(m));
     if (firstPlayable < 0) firstPlayable = allMatches.findIndex(m => isLive(m) && validStreams(m).length > 0 && isFootball(m));
@@ -5127,14 +5415,43 @@ async function loadData() {
     const rf = $("#retryFeedDataBtn");
     if (rf) rf.onclick = loadData;
     $("#updatedLabel").textContent = "Connection error";
+    if ($("#mUpdatedLabel")) $("#mUpdatedLabel").textContent = "Connection error";
     $("#fixtureCount").textContent = "Unavailable";
   }
 }
 
 // Navigation & Filters
 $$("[data-status]").forEach(btn => {
-  btn.onclick = () => { statusFilter = btn.dataset.status; render(); };
+  btn.onclick = () => {
+    statusFilter = btn.dataset.status;
+    render();
+    if (btn.classList.contains("m-status-btn")) setMobileMenuOpen(false);
+  };
 });
+$("#mobileMenuBtn").onclick = () => setMobileMenuOpen(true);
+$("#mobileMenuCloseBtn").onclick = () => setMobileMenuOpen(false);
+$("#mobileMenuBackdrop").onclick = () => setMobileMenuOpen(false);
+$("#mobileMenuDoneBtn").onclick = () => setMobileMenuOpen(false);
+$("#mobileResetBtn").onclick = () => { resetFilters(); setMobileMenuOpen(false); };
+$$("[data-mobile-sort-option]").forEach(btn => {
+  btn.onclick = () => {
+    $("#sortSelect").value = btn.dataset.mobileSortOption || "default";
+    render();
+  };
+});
+$("#mGridViewBtn").onclick = () => {
+  viewMode = "grid";
+  $("#gridViewBtn").classList.add("active");
+  $("#listViewBtn").classList.remove("active");
+  render();
+};
+$("#mListViewBtn").onclick = () => {
+  viewMode = "list";
+  $("#listViewBtn").classList.add("active");
+  $("#gridViewBtn").classList.remove("active");
+  render();
+};
+$("#mSyncBtn").onclick = loadData;
 $("#brandReset").onclick = e => { e.preventDefault(); resetFilters(); window.scrollTo({ top: 0, behavior: "smooth" }); };
 $("#searchInput").oninput = render;
 $("#searchClear").onclick = () => { $("#searchInput").value = ""; render(); };
@@ -5349,6 +5666,10 @@ $("#mvPreset4Btn").onclick = () => {
 };
 
 document.addEventListener("keydown", e => {
+  if (e.key === "Escape" && $("#mobileMenuDrawer")?.classList.contains("open")) {
+    setMobileMenuOpen(false);
+    return;
+  }
   if (["INPUT", "SELECT", "TEXTAREA"].includes(document.activeElement?.tagName)) return;
   if (multiViewOpen) {
     if (e.key === "Escape") closeMultiView();
