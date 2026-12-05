@@ -2,7 +2,7 @@
   "entities": {
     "ChatMessage": {
       "title": "ChatMessage",
-      "description": "A live fan chat message inside a global lounge or match room.",
+      "description": "A live fan chat message inside a global lounge or match room supporting replies, emoji reactions, GIFs, and verified admin badges.",
       "type": "object",
       "properties": {
         "id": {
@@ -21,22 +21,66 @@
         },
         "author": {
           "type": "string",
-          "description": "Display name chosen by the fan.",
+          "description": "Sanitized display name chosen by the fan.",
           "minLength": 1,
           "maxLength": 24
         },
         "text": {
           "type": "string",
-          "description": "Sanitized plain-text chat message or emoji reaction.",
-          "minLength": 1,
+          "description": "Sanitized plain-text chat message or caption without URLs or vulgar language.",
+          "minLength": 0,
           "maxLength": 280
         },
         "senderId": {
           "type": "string",
-          "description": "Anonymous browser client identifier.",
+          "description": "Browser client identifier used for rate limiting and moderation bans.",
           "minLength": 8,
           "maxLength": 64,
           "pattern": "^[a-zA-Z0-9_-]+$"
+        },
+        "authorUid": {
+          "type": "string",
+          "description": "Optional authenticated Firebase UID when posted by a signed-in admin or user.",
+          "minLength": 8,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_-]+$"
+        },
+        "isAdmin": {
+          "type": "boolean",
+          "description": "Server-verified flag indicating the message was sent by an authorized admin."
+        },
+        "gifUrl": {
+          "type": "string",
+          "description": "Optional bundled sports GIF path (/gifs/*.gif) or allowlisted Giphy/Tenor GIF URL.",
+          "minLength": 5,
+          "maxLength": 400
+        },
+        "replyTo": {
+          "type": "object",
+          "description": "Optional quoted message metadata when replying to another fan.",
+          "properties": {
+            "id": {
+              "type": "string",
+              "minLength": 8,
+              "maxLength": 64,
+              "pattern": "^[a-zA-Z0-9_-]+$"
+            },
+            "author": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 24
+            },
+            "text": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 140
+            }
+          },
+          "required": ["id", "author", "text"]
+        },
+        "reactions": {
+          "type": "object",
+          "description": "Map of reaction keys (fire, heart, laugh, clap, cricket, football, wow) to senderId arrays."
         },
         "createdAt": {
           "type": "string",
@@ -44,7 +88,198 @@
           "description": "Server timestamp when the message was created."
         }
       },
-      "required": ["id", "room", "author", "text", "senderId", "createdAt"]
+      "required": ["id", "room", "author", "text", "senderId", "reactions", "createdAt"]
+    },
+    "ChatSenderRateLimit": {
+      "title": "ChatSenderRateLimit",
+      "description": "Per-sender rate limit record enforced atomically via Firestore rules to block spam floods.",
+      "type": "object",
+      "properties": {
+        "senderId": {
+          "type": "string",
+          "minLength": 8,
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_-]+$"
+        },
+        "lastSentAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["senderId", "lastSentAt"]
+    },
+    "ChatGlobalConfig": {
+      "title": "ChatGlobalConfig",
+      "description": "Global live chat moderation settings managed exclusively by admins.",
+      "type": "object",
+      "properties": {
+        "locked": {
+          "type": "boolean"
+        },
+        "slowModeSeconds": {
+          "type": "number"
+        },
+        "allowGifs": {
+          "type": "boolean"
+        },
+        "allowCustomGifUrls": {
+          "type": "boolean"
+        },
+        "blockedWords": {
+          "type": "array"
+        },
+        "pinnedText": {
+          "type": "string",
+          "maxLength": 220
+        },
+        "pinnedAuthor": {
+          "type": "string",
+          "maxLength": 24
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedByUid": {
+          "type": "string",
+          "maxLength": 128
+        }
+      },
+      "required": ["locked", "slowModeSeconds", "allowGifs", "allowCustomGifUrls", "blockedWords", "pinnedText", "pinnedAuthor", "updatedAt", "updatedByUid"]
+    },
+    "ChatBan": {
+      "title": "ChatBan",
+      "description": "Active mute or ban record blocking a senderId from posting messages or reactions.",
+      "type": "object",
+      "properties": {
+        "senderId": {
+          "type": "string",
+          "minLength": 8,
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_-]+$"
+        },
+        "author": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 24
+        },
+        "reason": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 140
+        },
+        "bannedByUid": {
+          "type": "string",
+          "minLength": 8,
+          "maxLength": 128
+        },
+        "expiresAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["senderId", "author", "reason", "bannedByUid", "createdAt"]
+    },
+    "AdminRole": {
+      "title": "AdminRole",
+      "description": "Verified administrator or moderator access control record keyed by Firebase Auth UID.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 8,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_-]+$"
+        },
+        "email": {
+          "type": "string",
+          "maxLength": 160
+        },
+        "displayName": {
+          "type": "string",
+          "maxLength": 60
+        },
+        "role": {
+          "type": "string",
+          "enum": ["super_admin", "admin", "moderator"]
+        },
+        "addedByUid": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["uid", "email", "displayName", "role", "addedByUid", "createdAt"]
+    },
+    "AdminInvite": {
+      "title": "AdminInvite",
+      "description": "Email allowlist invite created by an admin so another verified Google user can claim admin or moderator access.",
+      "type": "object",
+      "properties": {
+        "email": {
+          "type": "string",
+          "maxLength": 160
+        },
+        "role": {
+          "type": "string",
+          "enum": ["admin", "moderator"]
+        },
+        "invitedByUid": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["email", "role", "invitedByUid", "createdAt"]
+    },
+    "ModerationLog": {
+      "title": "ModerationLog",
+      "description": "Immutable admin audit log entry for message removals, bans, locks, and role changes.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 8,
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_-]+$"
+        },
+        "action": {
+          "type": "string",
+          "maxLength": 40
+        },
+        "targetId": {
+          "type": "string",
+          "maxLength": 160
+        },
+        "detail": {
+          "type": "string",
+          "maxLength": 200
+        },
+        "actorUid": {
+          "type": "string",
+          "minLength": 8,
+          "maxLength": 128
+        },
+        "actorName": {
+          "type": "string",
+          "maxLength": 60
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["id", "action", "targetId", "detail", "actorUid", "actorName", "createdAt"]
     },
     "ViewerPresence": {
       "title": "ViewerPresence",
@@ -79,7 +314,43 @@
       "schema": {
         "$ref": "#/entities/ChatMessage"
       },
-      "description": "Real-time fan chat messages scoped to each room or live match."
+      "description": "Real-time fan chat messages with replies, reactions, GIFs, and admin moderation."
+    },
+    "/chat_senders/{senderId}": {
+      "schema": {
+        "$ref": "#/entities/ChatSenderRateLimit"
+      },
+      "description": "Atomic per-sender cooldown documents enforcing anti-spam intervals."
+    },
+    "/chat_config/{configId}": {
+      "schema": {
+        "$ref": "#/entities/ChatGlobalConfig"
+      },
+      "description": "Global chat lock, slow mode, GIF permissions, blocked words, and pinned announcement."
+    },
+    "/chat_bans/{senderId}": {
+      "schema": {
+        "$ref": "#/entities/ChatBan"
+      },
+      "description": "Active mutes and bans keyed by senderId."
+    },
+    "/admins/{uid}": {
+      "schema": {
+        "$ref": "#/entities/AdminRole"
+      },
+      "description": "Verified admin and moderator roles keyed by Firebase Auth UID."
+    },
+    "/admin_invites/{emailKey}": {
+      "schema": {
+        "$ref": "#/entities/AdminInvite"
+      },
+      "description": "Email-based invites enabling promoted Google users to claim moderator/admin roles."
+    },
+    "/moderation_logs/{logId}": {
+      "schema": {
+        "$ref": "#/entities/ModerationLog"
+      },
+      "description": "Immutable admin moderation audit log."
     },
     "/presence/{sessionId}": {
       "schema": {

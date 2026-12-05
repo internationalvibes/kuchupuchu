@@ -18,10 +18,21 @@
 <script type="module">
 import { initializeApp } from "https://www.gstatic.com/firebasejs/11.4.0/firebase-app.js";
 import {
+  getAuth,
+  GoogleAuthProvider,
+  onAuthStateChanged,
+  signInWithPopup,
+  signOut
+} from "https://www.gstatic.com/firebasejs/11.4.0/firebase-auth.js";
+import {
+  arrayRemove,
+  arrayUnion,
   collection,
   deleteDoc,
   doc,
+  getDoc,
   getDocFromServer,
+  getDocs,
   getFirestore,
   limit,
   onSnapshot,
@@ -30,7 +41,9 @@ import {
   serverTimestamp,
   setDoc,
   Timestamp,
-  where
+  updateDoc,
+  where,
+  writeBatch
 } from "https://www.gstatic.com/firebasejs/11.4.0/firebase-firestore.js";
 
 const firebaseConfig = {
@@ -45,22 +58,34 @@ const firebaseConfig = {
 
 const app = initializeApp(firebaseConfig);
 const db = getFirestore(app, firebaseConfig.firestoreDatabaseId);
+const auth = getAuth(app);
 
 getDocFromServer(doc(db, "test", "connection")).catch(() => {});
 
 window.__ssFirebase = {
+  arrayRemove,
+  arrayUnion,
+  auth,
   collection,
+  db,
   deleteDoc,
   doc,
+  getDoc,
+  getDocs,
+  GoogleAuthProvider,
   limit,
+  onAuthStateChanged,
   onSnapshot,
   orderBy,
   query,
   serverTimestamp,
   setDoc,
+  signInWithPopup,
+  signOut,
   Timestamp,
+  updateDoc,
   where,
-  db
+  writeBatch
 };
 window.dispatchEvent(new CustomEvent("ss-firebase-ready"));
 </script>
@@ -1665,31 +1690,292 @@ a { color: inherit; text-decoration: none; }
 }
 .chat-empty strong { color: #dbeafe; font-size: 13px; margin-bottom: 4px; }
 .chat-msg {
-  background: #0f1a30;
-  border: 1px solid #1b2b4a;
-  border-radius: 8px;
-  padding: 8px 10px;
+  background: #0d162a;
+  border: 1px solid #1a2b4d;
+  border-radius: 10px;
+  padding: 9px 11px;
   word-break: break-word;
+  transition: border-color .15s ease, background .15s ease;
 }
+.chat-msg:hover { border-color: #294375; }
+.chat-msg.self { background: #101e3b; border-color: #253e70; }
+.chat-msg.flash { background: #172a52; border-color: #3b82f6; }
 .chat-msg-head {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  margin-bottom: 2px;
+  margin-bottom: 4px;
 }
-.chat-msg-author { font-size: 11px; font-weight: 600; }
-.chat-msg-time { font-family: var(--font-mono); font-size: 10px; color: var(--dim); }
-.chat-msg-text { font-size: 12px; line-height: 1.45; color: #e2ecff; white-space: pre-wrap; }
+.chat-msg-meta { display: flex; align-items: center; gap: 7px; min-width: 0; }
+.chat-avatar {
+  width: 20px;
+  height: 20px;
+  border-radius: 6px;
+  border: 1px solid rgba(59,130,246,.35);
+  background: rgba(37,99,235,.22);
+  color: #93c5fd;
+  font-size: 9px;
+  font-weight: 800;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+.chat-msg-author { font-size: 11px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.chat-you-tag { font-family: var(--font-mono); font-size: 10px; color: #60a5fa; }
+.chat-msg-time { font-family: var(--font-mono); font-size: 10px; color: var(--dim); font-variant-numeric: tabular-nums; }
+.chat-msg-actions { display: flex; align-items: center; gap: 4px; opacity: 0.85; flex-shrink: 0; }
+.chat-msg:hover .chat-msg-actions { opacity: 1; }
+.chat-act-btn {
+  padding: 3px 6px;
+  border-radius: 6px;
+  background: #14223e;
+  border: 1px solid #243963;
+  color: #93c5fd;
+  font-size: 11px;
+  line-height: 1;
+}
+.chat-act-btn:hover { background: #1e325c; color: #ffffff; }
+.chat-inline-picker {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  padding: 4px 7px;
+  margin-bottom: 6px;
+  border-radius: 8px;
+  background: #081020;
+  border: 1px solid #2a4375;
+}
+.chat-pick-emoji {
+  padding: 2px 5px;
+  border-radius: 5px;
+  font-size: 13px;
+}
+.chat-pick-emoji:hover { background: #162647; }
+.chat-pick-emoji.active { background: rgba(37,99,235,.35); outline: 1px solid #3b82f6; }
+.chat-quote {
+  display: block;
+  width: 100%;
+  text-align: left;
+  margin-bottom: 6px;
+  padding: 5px 9px;
+  border-radius: 7px;
+  background: #070e1c;
+  border: 1px solid #21345c;
+}
+.chat-quote:hover { border-color: rgba(59,130,246,.6); }
+.chat-quote-author { font-size: 10px; font-weight: 700; color: #60a5fa; }
+.chat-quote-text { font-size: 11px; color: #8fa6cb; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-top: 1px; }
+.chat-msg-text { font-size: 12px; line-height: 1.45; color: #e6efff; white-space: pre-wrap; }
+.chat-gif-wrap {
+  margin-top: 6px;
+  max-width: 230px;
+  border-radius: 8px;
+  overflow: hidden;
+  border: 1px solid #243a66;
+  background: #060b16;
+}
+.chat-gif-wrap img { display: block; width: 100%; max-height: 140px; object-fit: cover; }
+.chat-msg-reactions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 7px; }
+.chat-rxn-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 8px;
+  border-radius: 6px;
+  background: #091224;
+  border: 1px solid #1f3157;
+  color: #9bb1d4;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+.chat-rxn-chip:hover { border-color: #334f87; }
+.chat-rxn-chip.active { background: rgba(37,99,235,.25); border-color: rgba(59,130,246,.85); color: #dbeafe; }
+.chat-gif-drawer {
+  border-top: 1px solid #1e3258;
+  background: #091224;
+  padding: 10px;
+  display: none;
+  flex-direction: column;
+  gap: 8px;
+  max-height: 230px;
+  overflow-y: auto;
+  flex-shrink: 0;
+}
+.chat-gif-drawer.open { display: flex; }
+.chat-gif-cats { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
+.chat-gif-tabs { display: flex; align-items: center; gap: 4px; }
+.chat-gif-tab {
+  padding: 4px 8px;
+  border-radius: 6px;
+  font-size: 10px;
+  font-weight: 700;
+  text-transform: capitalize;
+  background: #121f3a;
+  color: #8fa6cb;
+}
+.chat-gif-tab.active { background: var(--accent); color: #ffffff; }
+.chat-gif-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
+.chat-gif-tile {
+  border-radius: 7px;
+  overflow: hidden;
+  border: 1px solid #22355a;
+  background: #060b16;
+  aspect-ratio: 16 / 9;
+  padding: 0;
+}
+.chat-gif-tile:hover { border-color: #3b82f6; }
+.chat-gif-tile img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.chat-reply-bar {
+  display: none;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 10px;
+  border-radius: 8px;
+  background: #081020;
+  border: 1px solid #243963;
+  font-size: 11px;
+}
+.chat-reply-bar.open { display: flex; }
+.chat-reply-info { min-width: 0; display: flex; align-items: center; gap: 6px; color: #8fa6cb; }
+.chat-reply-info strong { color: #93c5fd; flex-shrink: 0; }
+.chat-reply-info span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .chat-footer {
   padding: 10px;
-  background: #0d1629;
+  background: #0c1528;
   border-top: 1px solid var(--border);
   display: flex;
   flex-direction: column;
   gap: 8px;
   flex-shrink: 0;
 }
+.chat-pinned-banner {
+  display: none;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 14px;
+  background: #112244;
+  border-bottom: 1px solid #24427a;
+  font-size: 11px;
+  color: #dbeafe;
+  flex-shrink: 0;
+}
+.chat-pinned-banner.open { display: flex; }
+.chat-pinned-banner strong { color: #93c5fd; flex-shrink: 0; }
+.chat-pinned-banner span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.chat-admin-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 5px;
+  border-radius: 4px;
+  background: rgba(37,99,235,.32);
+  border: 1px solid rgba(96,165,250,.55);
+  font-family: var(--font-mono);
+  font-size: 9px;
+  font-weight: 700;
+  color: #dbeafe;
+  letter-spacing: 0.04em;
+  flex-shrink: 0;
+}
+.chat-msg.is-admin { background: #0e1d3d; border-color: #2b4c8f; }
+.chat-act-btn.danger { background: rgba(127,29,29,.35); border-color: rgba(239,68,68,.45); color: #fecaca; }
+.chat-act-btn.danger:hover { background: rgba(185,28,28,.65); color: #ffffff; }
+.chat-ban-strip {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 8px;
+  margin-bottom: 6px;
+  border-radius: 7px;
+  background: #1a0d16;
+  border: 1px solid rgba(239,68,68,.4);
+  font-size: 11px;
+  color: #fecaca;
+}
+.chat-ban-opt {
+  padding: 2px 7px;
+  border-radius: 5px;
+  background: rgba(127,29,29,.6);
+  color: #fff;
+  font-size: 11px;
+}
+.chat-ban-opt:hover { background: #b91c1c; }
+.chat-status-notice {
+  display: none;
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: #14223e;
+  border: 1px solid #263c68;
+  color: #93c5fd;
+  font-size: 11px;
+}
+.chat-status-notice.banned { background: rgba(127,29,29,.28); border-color: rgba(239,68,68,.45); color: #fecaca; }
+.chat-status-notice.open { display: block; }
+.chat-mod-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 9px;
+  border-radius: 7px;
+  background: #13213c;
+  border: 1px solid #253a66;
+  color: #93c5fd;
+  font-size: 11px;
+  font-weight: 600;
+}
+.chat-mod-btn.active { background: rgba(37,99,235,.28); border-color: rgba(59,130,246,.8); color: #dbeafe; }
+.chat-mod-btn:hover { background: #1a2d52; }
+.admin-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 95;
+  display: none;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+  background: rgba(3,7,18,.86);
+  backdrop-filter: blur(6px);
+}
+.admin-overlay.open { display: flex; }
+.admin-modal {
+  width: 100%;
+  max-width: 660px;
+  max-height: 88vh;
+  display: flex;
+  flex-direction: column;
+  border-radius: 16px;
+  background: #081020;
+  border: 1px solid #243b6b;
+  box-shadow: 0 24px 64px rgba(2,6,18,.85);
+  overflow: hidden;
+}
+.admin-head {
+  padding: 14px 18px;
+  background: linear-gradient(to right, #0e1930, #0a1326);
+  border-bottom: 1px solid #1d2e52;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.admin-head h3 { font-size: 14px; font-weight: 700; color: #fff; }
+.admin-head p { font-size: 11px; color: #8fa6cb; margin-top: 2px; }
+.admin-body { padding: 16px 18px; overflow-y: auto; display: flex; flex-direction: column; gap: 14px; font-size: 12px; }
+.admin-tabs { display: flex; gap: 6px; border-bottom: 1px solid #192847; padding-bottom: 10px; overflow-x: auto; }
+.admin-tab { padding: 6px 11px; border-radius: 8px; background: #0f1a31; border: 1px solid #1d2e52; color: #8fa6cb; font-size: 11px; font-weight: 600; flex-shrink: 0; }
+.admin-tab.active { background: #2563eb; border-color: #3b82f6; color: #fff; }
+.admin-card { padding: 13px; border-radius: 12px; background: #0d172c; border: 1px solid #1e3159; display: flex; flex-direction: column; gap: 8px; }
+.admin-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+.admin-pill { font-family: var(--font-mono); font-size: 10px; padding: 3px 7px; border-radius: 5px; background: #060c18; border: 1px solid #243963; color: #93c5fd; }
+.admin-danger-btn { height: 32px; padding: 0 12px; border-radius: 8px; background: #dc2626; color: #fff; font-size: 11px; font-weight: 600; }
+.admin-danger-btn:hover { background: #b91c1c; }
+.admin-word-chip { display: inline-flex; align-items: center; gap: 5px; padding: 3px 8px; border-radius: 6px; background: #060c18; border: 1px solid #223660; color: #dbeafe; font-size: 11px; }
+
+.chat-tools-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .chat-reacts { display: flex; align-items: center; gap: 6px; overflow-x: auto; }
 .chat-react-btn {
   padding: 3px 8px;
@@ -1700,6 +1986,18 @@ a { color: inherit; text-decoration: none; }
   flex-shrink: 0;
 }
 .chat-react-btn:hover { background: #1b2e54; }
+.chat-gif-btn {
+  padding: 4px 10px;
+  border-radius: 6px;
+  background: #14223e;
+  border: 1px solid #253a66;
+  color: #93c5fd;
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.4px;
+  flex-shrink: 0;
+}
+.chat-gif-btn.active { background: var(--accent); border-color: var(--accent-bright); color: #ffffff; }
 .chat-form { display: flex; align-items: center; gap: 8px; }
 .chat-input {
   flex: 1;
@@ -1707,7 +2005,7 @@ a { color: inherit; text-decoration: none; }
   height: 36px;
   padding: 0 11px;
   border-radius: 8px;
-  background: #070d1a;
+  background: #060c18;
   border: 1px solid #22355a;
   font-size: 12px;
   color: #fff;
@@ -1832,9 +2130,10 @@ a { color: inherit; text-decoration: none; }
   .cards-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 @media (max-width: 960px) {
-  .workspace { grid-template-columns: 1fr; gap: 20px; }
-  .cat-list { flex-direction: row; overflow-x: auto; padding-bottom: 6px; }
-  .player-main { grid-template-columns: 1fr; }
+  .workspace { grid-template-columns: minmax(0, 1fr); gap: 20px; }
+  .rail { min-width: 0; max-width: 100%; }
+  .cat-list { flex-direction: row; overflow-x: auto; padding-bottom: 6px; max-width: 100%; }
+  .player-main { grid-template-columns: minmax(0, 1fr); }
   .side-panel { border-left: none; border-top: 1px solid var(--border); max-height: 330px; }
   .video-stage { min-height: 240px; aspect-ratio: 16/9; }
 }
@@ -1967,25 +2266,58 @@ a { color: inherit; text-decoration: none; }
             </select>
             <span class="chat-live-pill"><span class="live-dot"></span>Live</span>
           </div>
-          <div>
+          <div style="display:flex;align-items:center;gap:6px">
+            <button type="button" class="chat-mod-btn" id="hubAdminBtn" data-admin-open-btn title="Admin & Chat Rules">Mod</button>
             <button type="button" class="chat-name-btn" id="hubChatNameBtn" title="Change display name">
               <span id="hubChatNameLabel">Fan</span>
             </button>
             <input type="text" id="hubChatNameInput" class="chat-name-input" maxlength="24" style="display:none" aria-label="Chat display name">
           </div>
         </div>
+        <div class="chat-pinned-banner" id="hubPinnedBanner" data-chat-pinned-banner>
+          <strong id="hubPinnedAuthor">Admin:</strong>
+          <span id="hubPinnedText"></span>
+        </div>
         <div class="chat-feed" id="hubChatFeed"></div>
+        <div class="chat-gif-drawer" id="hubGifDrawer" data-gif-drawer>
+          <div class="chat-gif-cats">
+            <div class="chat-gif-tabs" id="hubGifTabs">
+              <button type="button" class="chat-gif-tab active" data-gif-cat="all">all</button>
+              <button type="button" class="chat-gif-tab" data-gif-cat="cricket">cricket</button>
+              <button type="button" class="chat-gif-tab" data-gif-cat="football">football</button>
+              <button type="button" class="chat-gif-tab" data-gif-cat="hype">hype</button>
+            </div>
+            <button type="button" class="chat-act-btn" id="hubGifCloseBtn" aria-label="Close GIF picker">✕</button>
+          </div>
+          <input type="search" id="hubGifSearch" class="chat-input" style="height:30px;font-size:11px" placeholder="Search goal, six, hype, save..." aria-label="Search sports GIFs">
+          <div class="chat-gif-grid" id="hubGifGrid"></div>
+          <div class="chat-form" id="hubGifCustomRow">
+            <input type="url" id="hubGifCustomInput" class="chat-input" style="height:28px;font-size:11px" placeholder="Paste Giphy / Tenor GIF URL" aria-label="Custom GIF URL">
+            <button type="button" id="hubGifCustomSend" class="chat-send-btn" style="height:28px;font-size:11px;padding:0 10px">Use GIF</button>
+          </div>
+        </div>
         <div class="chat-footer">
-          <div class="chat-reacts">
-            <button type="button" class="chat-react-btn" data-chat-react="hub" data-emoji="🔥">🔥</button>
-            <button type="button" class="chat-react-btn" data-chat-react="hub" data-emoji="🏏">🏏</button>
-            <button type="button" class="chat-react-btn" data-chat-react="hub" data-emoji="⚽">⚽</button>
-            <button type="button" class="chat-react-btn" data-chat-react="hub" data-emoji="👏">👏</button>
-            <button type="button" class="chat-react-btn" data-chat-react="hub" data-emoji="🙌">🙌</button>
+          <div class="chat-status-notice" id="hubStatusNotice"></div>
+          <div class="chat-reply-bar" id="hubReplyBar" data-reply-preview>
+            <div class="chat-reply-info">
+              <strong id="hubReplyAuthor">Replying</strong>
+              <span id="hubReplyText"></span>
+            </div>
+            <button type="button" class="chat-act-btn" id="hubReplyCancel" aria-label="Cancel reply">✕</button>
+          </div>
+          <div class="chat-tools-row" id="hubToolsRow">
+            <div class="chat-reacts">
+              <button type="button" class="chat-react-btn" data-chat-react="hub" data-emoji="🔥">🔥</button>
+              <button type="button" class="chat-react-btn" data-chat-react="hub" data-emoji="🏏">🏏</button>
+              <button type="button" class="chat-react-btn" data-chat-react="hub" data-emoji="⚽">⚽</button>
+              <button type="button" class="chat-react-btn" data-chat-react="hub" data-emoji="👏">👏</button>
+              <button type="button" class="chat-react-btn" data-chat-react="hub" data-emoji="🤯">🤯</button>
+            </div>
+            <button type="button" class="chat-gif-btn" id="hubGifToggleBtn" data-gif-toggle aria-label="Toggle GIF picker">GIF</button>
           </div>
           <form class="chat-form" id="hubChatForm">
-            <input type="text" id="hubChatInput" class="chat-input" maxlength="280" placeholder="Type a message..." aria-label="Live chat message">
-            <button type="submit" id="hubChatSend" class="chat-send-btn">Send</button>
+            <input type="text" id="hubChatInput" class="chat-input" data-chat-input maxlength="280" placeholder="No links or abuse · Message live fans..." aria-label="Live chat message">
+            <button type="submit" id="hubChatSend" class="chat-send-btn" data-chat-send>Send</button>
           </form>
         </div>
       </div>
@@ -2002,6 +2334,22 @@ a { color: inherit; text-decoration: none; }
     <span>Live &amp; Upcoming Global Sports Directory</span>
   </div>
 </footer>
+
+<div class="admin-overlay" id="adminConsoleOverlay" role="dialog" aria-modal="true" aria-label="Chat Security and Admin Console">
+  <div class="admin-modal">
+    <div class="admin-head">
+      <div>
+        <h3>Chat Security &amp; Admin Console</h3>
+        <p id="adminSubline">Tight anti-spam, URL &amp; profanity filters active</p>
+      </div>
+      <div style="display:flex;align-items:center;gap:8px">
+        <button type="button" class="chat-mod-btn" id="adminSignOutBtn" style="display:none">Sign Out</button>
+        <button type="button" class="chat-act-btn" id="adminCloseBtn" aria-label="Close Admin Console">✕</button>
+      </div>
+    </div>
+    <div class="admin-body" id="adminBody"></div>
+  </div>
+</div>
 
 <!-- Advanced Sports Snap Player Modal -->
 <div class="player-overlay" id="playerOverlay" role="dialog" aria-modal="true" aria-label="Sports Snap Player">
@@ -2138,24 +2486,57 @@ a { color: inherit; text-decoration: none; }
                   <span class="chat-room-title" id="playerChatTitle">Match Chat</span>
                   <span class="chat-live-pill"><span class="live-dot"></span>Live</span>
                 </div>
-                <div>
+                <div style="display:flex;align-items:center;gap:6px">
+                  <button type="button" class="chat-mod-btn" id="playerAdminBtn" title="Admin & Chat Rules">Mod</button>
                   <button type="button" class="chat-name-btn" id="playerChatNameBtn" title="Change display name">
                     <span id="playerChatNameLabel">Fan</span>
                   </button>
                   <input type="text" id="playerChatNameInput" class="chat-name-input" maxlength="24" style="display:none" aria-label="Chat display name">
                 </div>
               </div>
+              <div class="chat-pinned-banner" id="playerPinnedBanner">
+                <strong id="playerPinnedAuthor">Admin:</strong>
+                <span id="playerPinnedText"></span>
+              </div>
               <div class="chat-feed" id="playerChatFeed"></div>
+              <div class="chat-gif-drawer" id="playerGifDrawer">
+                <div class="chat-gif-cats">
+                  <div class="chat-gif-tabs" id="playerGifTabs">
+                    <button type="button" class="chat-gif-tab active" data-gif-cat="all">all</button>
+                    <button type="button" class="chat-gif-tab" data-gif-cat="cricket">cricket</button>
+                    <button type="button" class="chat-gif-tab" data-gif-cat="football">football</button>
+                    <button type="button" class="chat-gif-tab" data-gif-cat="hype">hype</button>
+                  </div>
+                  <button type="button" class="chat-act-btn" id="playerGifCloseBtn" aria-label="Close GIF picker">✕</button>
+                </div>
+                <input type="search" id="playerGifSearch" class="chat-input" style="height:30px;font-size:11px" placeholder="Search goal, six, hype, save..." aria-label="Search sports GIFs">
+                <div class="chat-gif-grid" id="playerGifGrid"></div>
+                <div class="chat-form" id="playerGifCustomRow">
+                  <input type="url" id="playerGifCustomInput" class="chat-input" style="height:28px;font-size:11px" placeholder="Paste Giphy / Tenor GIF URL" aria-label="Custom GIF URL">
+                  <button type="button" id="playerGifCustomSend" class="chat-send-btn" style="height:28px;font-size:11px;padding:0 10px">Use GIF</button>
+                </div>
+              </div>
               <div class="chat-footer">
-                <div class="chat-reacts">
-                  <button type="button" class="chat-react-btn" data-chat-react="player" data-emoji="🔥">🔥</button>
-                  <button type="button" class="chat-react-btn" data-chat-react="player" data-emoji="🏏">🏏</button>
-                  <button type="button" class="chat-react-btn" data-chat-react="player" data-emoji="⚽">⚽</button>
-                  <button type="button" class="chat-react-btn" data-chat-react="player" data-emoji="👏">👏</button>
-                  <button type="button" class="chat-react-btn" data-chat-react="player" data-emoji="🙌">🙌</button>
+                <div class="chat-status-notice" id="playerStatusNotice"></div>
+                <div class="chat-reply-bar" id="playerReplyBar">
+                  <div class="chat-reply-info">
+                    <strong id="playerReplyAuthor">Replying</strong>
+                    <span id="playerReplyText"></span>
+                  </div>
+                  <button type="button" class="chat-act-btn" id="playerReplyCancel" aria-label="Cancel reply">✕</button>
+                </div>
+                <div class="chat-tools-row" id="playerToolsRow">
+                  <div class="chat-reacts">
+                    <button type="button" class="chat-react-btn" data-chat-react="player" data-emoji="🔥">🔥</button>
+                    <button type="button" class="chat-react-btn" data-chat-react="player" data-emoji="🏏">🏏</button>
+                    <button type="button" class="chat-react-btn" data-chat-react="player" data-emoji="⚽">⚽</button>
+                    <button type="button" class="chat-react-btn" data-chat-react="player" data-emoji="👏">👏</button>
+                    <button type="button" class="chat-react-btn" data-chat-react="player" data-emoji="🤯">🤯</button>
+                  </div>
+                  <button type="button" class="chat-gif-btn" id="playerGifToggleBtn" aria-label="Toggle GIF picker">GIF</button>
                 </div>
                 <form class="chat-form" id="playerChatForm">
-                  <input type="text" id="playerChatInput" class="chat-input" maxlength="280" placeholder="Type a message..." aria-label="Match live chat message">
+                  <input type="text" id="playerChatInput" class="chat-input" maxlength="280" placeholder="No links or abuse · Message live fans..." aria-label="Match live chat message">
                   <button type="submit" id="playerChatSend" class="chat-send-btn">Send</button>
                 </form>
               </div>
@@ -2787,26 +3168,235 @@ function formatChatClock(ts) {
   catch { return ""; }
 }
 
-function renderChatFeedEl(feedEl, room) {
+const REACTION_OPTIONS = [
+  { key: "fire", emoji: "🔥", label: "Fire" },
+  { key: "heart", emoji: "❤️", label: "Love" },
+  { key: "laugh", emoji: "😂", label: "Haha" },
+  { key: "clap", emoji: "👏", label: "Clap" },
+  { key: "cricket", emoji: "🏏", label: "Sixer" },
+  { key: "football", emoji: "⚽", label: "Goal" },
+  { key: "wow", emoji: "🤯", label: "Unreal" }
+];
+const SPORTS_GIFS = [
+  { id: "goal", label: "GOAL!", category: "football", url: "/gifs/goal.gif", keywords: "goal football soccer net score" },
+  { id: "sixer", label: "MAXIMUM 6!", category: "cricket", url: "/gifs/sixer.gif", keywords: "six sixer cricket bat boundary" },
+  { id: "wicket", label: "OUT!!", category: "cricket", url: "/gifs/wicket.gif", keywords: "out wicket bowled stumps cricket" },
+  { id: "save", label: "WHAT A SAVE!", category: "football", url: "/gifs/save.gif", keywords: "save keeper goalkeeper football" },
+  { id: "red-card", label: "RED CARD!", category: "football", url: "/gifs/red-card.gif", keywords: "red card foul referee football" },
+  { id: "hype", label: "PURE HYPE", category: "hype", url: "/gifs/hype.gif", keywords: "hype fire lit energy crowd" },
+  { id: "trophy", label: "CHAMPIONS", category: "hype", url: "/gifs/trophy.gif", keywords: "trophy champion win cup winner" },
+  { id: "clutch", label: "CLUTCH!", category: "hype", url: "/gifs/clutch.gif", keywords: "clutch ice veins bolt finish" },
+  { id: "unreal", label: "UNREAL!!", category: "hype", url: "/gifs/unreal.gif", keywords: "unreal mind blown wow shock" },
+  { id: "clap", label: "PURE CLASS", category: "hype", url: "/gifs/clap.gif", keywords: "clap applause standing ovation class" },
+  { id: "lets-go", label: "LET'S GO!", category: "hype", url: "/gifs/lets-go.gif", keywords: "lets go comeback momentum" },
+  { id: "gg", label: "GG WELL PLAYED", category: "hype", url: "/gifs/gg.gif", keywords: "gg good game full time respect" }
+];
+const SUPER_ADMIN_EMAIL = "eshmarai2055@gmail.com";
+const DEFAULT_CHAT_CONFIG = {
+  locked: false,
+  slowModeSeconds: 3,
+  allowGifs: true,
+  allowCustomGifUrls: true,
+  blockedWords: [],
+  pinnedText: "",
+  pinnedAuthor: "",
+  updatedAt: 0,
+  updatedByUid: ""
+};
+let chatGlobalConfig = { ...DEFAULT_CHAT_CONFIG };
+let selfBanRecord = null;
+let adminSession = { authReady: false, user: null, isAdmin: false, isSuperAdmin: false, role: null, pendingInviteRole: null };
+let hubReplyTo = null;
+let playerReplyTo = null;
+let openPickerMsgKey = null;
+let openBanMenuKey = null;
+const recentSentHistory = [];
+let adminModalTab = "controls";
+let adminBansList = [];
+let adminRolesList = [];
+let adminInvitesList = [];
+let adminLogsList = [];
+let adminDataUnsubs = [];
+
+const VULGAR_WORDS = [
+  "fuck","fucking","fucker","fucked","fucks","motherfucker","shit","bullshit","shitty","bitch","bitches","asshole",
+  "bastard","cunt","dick","cock","pussy","whore","slut","nigger","nigga","faggot","fag","retard","retarded","rape",
+  "rapist","porn","porno","pornography","xxx","nude","nudes","hentai","bhenchod","behenchod","madarchod","bhosdike",
+  "bhosdi","chutiya","chut","gandu","randi","harami","kamina","machikne","muji","lado","puti","chikne"
+];
+const URL_PROTOCOLS_RE = /(https?:\/\/|ftp:\/\/|www\.|t\.me\/|wa\.me\/|bit\.ly\/|tinyurl\.com\/|goo\.gl\/|discord\.gg|discord\.com\/invite|youtu\.be\/|instagram\.com\/|facebook\.com\/|tiktok\.com\/|telegram\.me\/)/i;
+const DOMAIN_LINK_RE = /\b[a-z0-9-]{2,}\.(com|net|org|io|xyz|gg|tv|info|biz|top|club|site|online|link|cc|ly|vip|shop|store|pro|app|dev|fun|stream|cricket|bet|casino|co\.uk|co\.in|com\.np|com\.au|com\.pk|com\.bd)\b/i;
+const OBFUSCATED_LINK_RE = /\b[a-z0-9-]{2,}\s*(?:\[\s*dot\s*\]|\(\s*dot\s*\)|\s+dot\s+)\s*(com|net|org|io|xyz|gg|tv|me|in|np|co|info|link|live)\b/i;
+const IPV4_RE = /\b(?:\d{1,3}\.){3}\d{1,3}\b/;
+const TRUSTED_GIF_RE = /^https:\/\/(media[0-9]*\.giphy\.com|i\.giphy\.com|media\.tenor\.com|c\.tenor\.com)\/[a-zA-Z0-9_\-./?=&%]+$/;
+
+function normalizeModerationStr(raw) {
+  return String(raw || "")
+    .replace(/[\u200B-\u200D\uFEFF]/g, "")
+    .replace(/0/g, "o").replace(/1/g, "i").replace(/3/g, "e").replace(/4/g, "a")
+    .replace(/5/g, "s").replace(/7/g, "t").replace(/@/g, "a").replace(/\$/g, "s").replace(/!/g, "i")
+    .toLowerCase();
+}
+function hasBlockedUrl(raw) {
+  const cleaned = String(raw || "").replace(/[\u200B-\u200D\uFEFF]/g, "").trim();
+  if (!cleaned) return false;
+  return URL_PROTOCOLS_RE.test(cleaned) || DOMAIN_LINK_RE.test(cleaned) || OBFUSCATED_LINK_RE.test(cleaned) || IPV4_RE.test(cleaned);
+}
+function hasVulgarText(raw, customWords = []) {
+  if (!String(raw || "").trim()) return false;
+  const norm = normalizeModerationStr(raw);
+  const tokens = norm.replace(/[^a-z0-9\s]/g, " ").split(/\s+/).filter(Boolean);
+  const set = new Set(VULGAR_WORDS);
+  customWords.forEach(w => { const c = String(w).trim().toLowerCase(); if (c.length >= 2) set.add(c); });
+  for (const tok of tokens) {
+    if (set.has(tok)) return true;
+    const c2 = tok.replace(/(.)\1{2,}/g, "$1$1").replace(/(.)\1+/g, "$1");
+    const c1 = tok.replace(/(.)\1+/g, "$1");
+    if (set.has(c2) || set.has(c1)) return true;
+  }
+  const compressed = norm.replace(/[^a-z]/g, "");
+  if (compressed.length >= 4) {
+    const severe = ["fuck","motherfucker","bullshit","bitch","asshole","nigger","faggot","bhenchod","madarchod","bhosdike","chutiya","machikne"];
+    for (const s of severe) if (compressed.includes(s)) return true;
+    for (const cw of customWords) { const cc = String(cw).trim().toLowerCase().replace(/[^a-z0-9]/g, ""); if (cc.length >= 4 && compressed.includes(cc)) return true; }
+  }
+  return false;
+}
+function detectSpamText(text) {
+  const t = String(text || "").trim();
+  if (!t) return null;
+  const now = Date.now();
+  const low = t.toLowerCase();
+  if (recentSentHistory.some(x => now - x.at < 30000 && x.text.toLowerCase() === low)) {
+    return "Spam blocked: avoid sending the exact same message repeatedly.";
+  }
+  if (/(.)\1{6,}/.test(t)) return "Spam blocked: avoid repeating the same character many times.";
+  const words = low.split(/\s+/).filter(Boolean);
+  if (words.length >= 5) {
+    const counts = new Map();
+    for (const w of words) {
+      const n = (counts.get(w) || 0) + 1;
+      counts.set(w, n);
+      if (n >= 5 && n >= words.length * 0.6) return "Spam blocked: avoid repeating the same word repeatedly.";
+    }
+  }
+  const letters = t.replace(/[^a-zA-Z]/g, "");
+  if (letters.length >= 22 && letters.replace(/[^A-Z]/g, "").length / letters.length >= 0.85) {
+    return "Please avoid long ALL-CAPS spam messages.";
+  }
+  const emojis = t.match(/\p{Extended_Pictographic}/gu);
+  if (emojis && emojis.length > 10) return "Spam blocked: maximum 10 emojis per message.";
+  return null;
+}
+
+function isAllowedGifUrl(raw, allowGifs = true, allowCustom = true) {
+  if (!allowGifs) return false;
+  const t = String(raw || "").trim();
+  if (t.length < 5 || t.length > 400) return false;
+  if (/^\/gifs\/[a-z0-9-]+\.gif$/.test(t)) return true;
+  if (!allowCustom) return false;
+  return TRUSTED_GIF_RE.test(t);
+}
+
+function getAuthorInitials(name) {
+  const c = String(name || "").replace(/[^a-zA-Z0-9]/g, "");
+  return (c.slice(0, 2) || "FN").toUpperCase();
+}
+
+function isSelfCurrentlyBanned() {
+  return !adminSession.isAdmin && selfBanRecord !== null && (selfBanRecord.expiresAt === null || selfBanRecord.expiresAt > Date.now());
+}
+
+function syncChatPolicyDom() {
+  const pinnedText = chatGlobalConfig.pinnedText || "";
+  const pinnedAuthor = chatGlobalConfig.pinnedAuthor || "Admin";
+  [["#hubPinnedBanner", "#hubPinnedAuthor", "#hubPinnedText"], ["#playerPinnedBanner", "#playerPinnedAuthor", "#playerPinnedText"]].forEach(([b, a, t]) => {
+    const bEl = $(b), aEl = $(a), tEl = $(t);
+    if (!bEl) return;
+    if (pinnedText) {
+      if (aEl) aEl.textContent = `${pinnedAuthor}:`;
+      if (tEl) tEl.textContent = pinnedText;
+      bEl.classList.add("open");
+    } else {
+      bEl.classList.remove("open");
+    }
+  });
+  const banned = isSelfCurrentlyBanned();
+  const locked = !adminSession.isAdmin && chatGlobalConfig.locked;
+  const disabled = banned || locked;
+  [["#hubStatusNotice", "#hubToolsRow", "#hubChatForm", "#hubGifToggleBtn", "#hubGifCustomRow"], ["#playerStatusNotice", "#playerToolsRow", "#playerChatForm", "#playerGifToggleBtn", "#playerGifCustomRow"]].forEach(([s, t, f, g, cg]) => {
+    const sEl = $(s), tEl = $(t), fEl = $(f), gEl = $(g), cgEl = $(cg);
+    if (sEl) {
+      sEl.classList.toggle("open", disabled);
+      sEl.classList.toggle("banned", banned);
+      sEl.textContent = banned ? `Muted from live chat: ${selfBanRecord?.reason || "Rules violation"}` : (locked ? "Live chat is temporarily locked by an admin." : "");
+    }
+    if (tEl) tEl.style.display = disabled ? "none" : "flex";
+    if (fEl) fEl.style.display = disabled ? "none" : "flex";
+    if (gEl) gEl.style.display = (adminSession.isAdmin || chatGlobalConfig.allowGifs) ? "inline-flex" : "none";
+    if (cgEl) cgEl.style.display = (adminSession.isAdmin || chatGlobalConfig.allowCustomGifUrls) ? "flex" : "none";
+  });
+  ["#hubAdminBtn", "#playerAdminBtn"].forEach(id => {
+    const btn = $(id);
+    if (!btn) return;
+    btn.classList.toggle("active", adminSession.isAdmin);
+    btn.textContent = adminSession.isAdmin ? "Admin" : "Mod";
+  });
+}
+
+function renderChatFeedEl(feedEl, room, scope) {
   if (!feedEl || !room) return;
   const list = chatRoomCache.get(room) || [];
   if (!list.length) {
-    feedEl.innerHTML = `<div class="chat-empty"><strong>Match chat is live</strong><span>No messages yet in this room. Start the conversation below.</span></div>`;
+    feedEl.innerHTML = `<div class="chat-empty"><strong>Match chat is live</strong><span>Keep chat respectful. Links, spam, and vulgar words are blocked.</span></div>`;
     return;
   }
-  feedEl.innerHTML = list.map(m => `<div class="chat-msg" data-chat-message>
-    <div class="chat-msg-head">
-      <span class="chat-msg-author" style="color:${chatAuthorColor(String(m.author || "Fan"), m.senderId)}">${esc(m.author || "Fan")}</span>
-      <span class="chat-msg-time">${esc(formatChatClock(m.createdAt))}</span>
-    </div>
-    <div class="chat-msg-text">${esc(m.text || "")}</div>
-  </div>`).join("");
+  const lockedForUser = !adminSession.isAdmin && chatGlobalConfig.locked;
+  const banned = isSelfCurrentlyBanned();
+  const disabled = lockedForUser || banned;
+  feedEl.innerHTML = list.map(m => {
+    const isSelf = (m.senderId && m.senderId === chatSenderId) || m.author === chatDisplayName;
+    const rxns = m.reactions && typeof m.reactions === "object" ? m.reactions : {};
+    const pickerKey = `${scope}:${m.id}`;
+    const pickerOpen = openPickerMsgKey === pickerKey;
+    const banOpen = openBanMenuKey === pickerKey;
+    const activeRxns = REACTION_OPTIONS.filter(opt => Array.isArray(rxns[opt.key]) && rxns[opt.key].length > 0);
+    return `<div class="chat-msg ${m.isAdmin ? "is-admin" : (isSelf ? "self" : "")}" data-chat-message data-msg-id="${esc(m.id)}">
+      <div class="chat-msg-head">
+        <div class="chat-msg-meta">
+          <span class="chat-avatar">${esc(getAuthorInitials(m.author || "Fan"))}</span>
+          <span class="chat-msg-author" style="color:${m.isAdmin ? "#93c5fd" : chatAuthorColor(String(m.author || "Fan"), m.senderId)}">${esc(m.author || "Fan")}</span>
+          ${m.isAdmin ? '<span class="chat-admin-badge" data-admin-badge>ADMIN</span>' : ""}
+          ${isSelf ? '<span class="chat-you-tag">You</span>' : ""}
+          <span class="chat-msg-time">${esc(formatChatClock(m.createdAt))}</span>
+        </div>
+        <div class="chat-msg-actions">
+          ${!disabled ? `<button type="button" class="chat-act-btn" data-action-react="${esc(m.id)}" data-scope="${scope}" data-chat-react-btn title="React" aria-label="React to ${esc(m.author || "Fan")}">☺</button><button type="button" class="chat-act-btn" data-action-reply="${esc(m.id)}" data-scope="${scope}" data-chat-reply-btn title="Reply" aria-label="Reply to ${esc(m.author || "Fan")}">↩</button>` : ""}
+          ${adminSession.isAdmin ? `${m.senderId && !m.isAdmin ? `<button type="button" class="chat-act-btn danger" data-action-banmenu="${esc(m.id)}" data-scope="${scope}" data-admin-ban-btn title="Mute / Ban User">Ban</button>` : ""}<button type="button" class="chat-act-btn danger" data-action-delete="${esc(m.id)}" data-scope="${scope}" data-admin-delete-btn title="Delete message">Del</button>` : ""}
+        </div>
+      </div>
+      ${adminSession.isAdmin && banOpen ? `<div class="chat-ban-strip"><span>Mute ${esc(m.author)}:</span><button type="button" class="chat-ban-opt" data-ban-exec="${esc(m.id)}" data-mins="10">10m</button><button type="button" class="chat-ban-opt" data-ban-exec="${esc(m.id)}" data-mins="60">1h</button><button type="button" class="chat-ban-opt" data-ban-exec="${esc(m.id)}" data-mins="1440">24h</button><button type="button" class="chat-ban-opt" data-ban-exec="${esc(m.id)}" data-mins="0">Permanent</button></div>` : ""}
+      ${pickerOpen ? `<div class="chat-inline-picker" data-reaction-picker>${REACTION_OPTIONS.map(opt => {
+        const listIds = Array.isArray(rxns[opt.key]) ? rxns[opt.key] : [];
+        const active = listIds.includes(chatSenderId);
+        return `<button type="button" class="chat-pick-emoji ${active ? "active" : ""}" data-toggle-rxn="${esc(m.id)}" data-rxn-key="${opt.key}" data-scope="${scope}" aria-label="Toggle ${opt.label} reaction">${opt.emoji}</button>`;
+      }).join("")}</div>` : ""}
+      ${m.replyTo ? `<button type="button" class="chat-quote" data-quote-target="${esc(m.replyTo.id)}" data-scope="${scope}" data-chat-quote><div class="chat-quote-author">↩ ${esc(m.replyTo.author)}</div><div class="chat-quote-text">${esc(m.replyTo.text)}</div></button>` : ""}
+      ${m.text ? `<div class="chat-msg-text">${esc(m.text)}</div>` : ""}
+      ${m.gifUrl && isAllowedGifUrl(m.gifUrl, true, true) ? `<div class="chat-gif-wrap"><img src="${esc(m.gifUrl)}" alt="${esc(m.text || "Sports GIF")}" referrerpolicy="no-referrer" loading="lazy" onerror="this.parentElement.style.display='none'"></div>` : ""}
+      ${activeRxns.length ? `<div class="chat-msg-reactions">${activeRxns.map(opt => {
+        const listIds = Array.isArray(rxns[opt.key]) ? rxns[opt.key] : [];
+        const active = listIds.includes(chatSenderId);
+        return `<button type="button" class="chat-rxn-chip ${active ? "active" : ""}" data-toggle-rxn="${esc(m.id)}" data-rxn-key="${opt.key}" data-scope="${scope}" data-reaction-count><span>${opt.emoji}</span><span>${listIds.length}</span></button>`;
+      }).join("")}</div>` : ""}
+    </div>`;
+  }).join("");
   feedEl.scrollTop = feedEl.scrollHeight;
 }
 
 function renderAllVisibleChats() {
-  renderChatFeedEl($("#hubChatFeed"), hubChatRoom);
-  if (playerChatRoom) renderChatFeedEl($("#playerChatFeed"), playerChatRoom);
+  renderChatFeedEl($("#hubChatFeed"), hubChatRoom, "hub");
+  if (playerChatRoom) renderChatFeedEl($("#playerChatFeed"), playerChatRoom, "player");
 }
 
 function subscribeRoomFirestore(room) {
@@ -2827,12 +3417,19 @@ function subscribeRoomFirestore(room) {
       const createdAt = data.createdAt && typeof data.createdAt.toMillis === "function"
         ? data.createdAt.toMillis()
         : Date.now();
+      const replyTo = (data.replyTo && typeof data.replyTo.id === "string" && typeof data.replyTo.author === "string" && typeof data.replyTo.text === "string")
+        ? { id: data.replyTo.id, author: data.replyTo.author.slice(0, 24), text: data.replyTo.text.slice(0, 140) }
+        : null;
       parsed.push({
         id: typeof data.id === "string" ? data.id : d.id,
         room: typeof data.room === "string" ? data.room : norm,
         author: data.author.slice(0, 24),
         text: data.text.slice(0, 280),
         senderId: typeof data.senderId === "string" ? data.senderId : "",
+        isAdmin: data.isAdmin === true,
+        gifUrl: isAllowedGifUrl(data.gifUrl, true, true) ? data.gifUrl : "",
+        replyTo,
+        reactions: data.reactions && typeof data.reactions === "object" ? data.reactions : {},
         createdAt
       });
     });
@@ -2860,35 +3457,298 @@ function leaveChatRoom(room) {
   }
 }
 
-function sendChatText(room, text) {
+function sendChatText(room, text, opts = {}) {
   const fb = window.__ssFirebase;
   if (!fb) return false;
+  const asAdmin = Boolean(adminSession.isAdmin && adminSession.user);
+  if (!asAdmin && chatGlobalConfig.locked) { showToast("Live chat is locked by an admin."); return false; }
+  if (isSelfCurrentlyBanned()) { showToast(`Muted from chat: ${selfBanRecord?.reason || "Violation"}`); return false; }
+
   const norm = normalizeRoomId(room);
+  const cleanAuthor = String(chatDisplayName || "Fan").replace(/[\u0000-\u001F\u007F]/g, "").replace(/\s+/g, " ").trim().slice(0, 24) || "Fan";
   const clean = String(text || "").replace(/[\u0000-\u001F\u007F]/g, " ").replace(/\s+/g, " ").trim().slice(0, 280);
-  if (!clean) return false;
-  const now = Date.now();
-  if (now - lastChatSendAt < 450) {
-    showToast("Please wait a moment before sending another message.");
+
+  if (!asAdmin) {
+    const cooldownMs = Math.max(3, chatGlobalConfig.slowModeSeconds || 3) * 1000;
+    const elapsed = Date.now() - lastChatSendAt;
+    if (elapsed < cooldownMs) {
+      showToast(`Slow mode active: wait ${Math.ceil((cooldownMs - elapsed) / 1000)}s before sending.`);
+      return false;
+    }
+  }
+
+  if (hasBlockedUrl(cleanAuthor) || hasBlockedUrl(clean)) {
+    showToast("Links, websites, and invite URLs are blocked in live chat.");
     return false;
   }
-  lastChatSendAt = now;
-  const cleanAuthor = String(chatDisplayName || "Fan").replace(/[\u0000-\u001F\u007F]/g, "").replace(/\s+/g, " ").trim().slice(0, 24) || "Fan";
+  if (hasVulgarText(cleanAuthor, chatGlobalConfig.blockedWords) || hasVulgarText(clean, chatGlobalConfig.blockedWords)) {
+    showToast("Vulgar, abusive, or offensive language is not allowed in live chat.");
+    return false;
+  }
+  if (!asAdmin && clean) {
+    const spamErr = detectSpamText(clean);
+    if (spamErr) { showToast(spamErr); return false; }
+  }
+
+  let gifUrl = "";
+  if (opts.gifUrl) {
+    if (!isAllowedGifUrl(opts.gifUrl, asAdmin || chatGlobalConfig.allowGifs, asAdmin || chatGlobalConfig.allowCustomGifUrls)) {
+      showToast(!chatGlobalConfig.allowGifs ? "GIFs are disabled by an admin." : "Only bundled sports GIFs or Giphy/Tenor GIF URLs are allowed.");
+      return false;
+    }
+    gifUrl = String(opts.gifUrl).trim();
+  }
+  if (!clean && !gifUrl) return false;
+
+  lastChatSendAt = Date.now();
+  if (clean) {
+    recentSentHistory.push({ text: clean, at: lastChatSendAt });
+    while (recentSentHistory.length > 8) recentSentHistory.shift();
+  }
+
   const msgId = genSafeId("msg");
-  fb.setDoc(fb.doc(fb.db, "chat_rooms", norm, "messages", msgId), {
+  const payload = {
     id: msgId,
     room: norm,
     author: cleanAuthor,
     text: clean,
     senderId: chatSenderId,
+    reactions: {},
     createdAt: fb.serverTimestamp()
-  }).catch(() => {
-    showToast("Could not send message. Check your connection and try again.");
+  };
+  if (asAdmin) {
+    payload.isAdmin = true;
+    payload.authorUid = adminSession.user.uid;
+  }
+  if (gifUrl) payload.gifUrl = gifUrl;
+  if (opts.replyTo && /^[a-zA-Z0-9_-]{8,64}$/.test(opts.replyTo.id)) {
+    const rAuthor = String(opts.replyTo.author || "Fan").slice(0, 24);
+    const rText = String(opts.replyTo.text || "GIF").slice(0, 140) || "GIF";
+    if (!hasBlockedUrl(rText) && !hasVulgarText(rText, chatGlobalConfig.blockedWords)) {
+      payload.replyTo = { id: opts.replyTo.id, author: rAuthor, text: rText };
+    }
+  }
+
+  const batch = fb.writeBatch(fb.db);
+  batch.set(fb.doc(fb.db, "chat_rooms", norm, "messages", msgId), payload);
+  batch.set(fb.doc(fb.db, "chat_senders", chatSenderId), {
+    senderId: chatSenderId,
+    lastSentAt: fb.serverTimestamp()
+  });
+  batch.commit().catch(() => {
+    showToast("Message rejected by chat rules. Avoid spam, URLs, or profanity.");
   });
   return true;
 }
 
+function toggleMessageReaction(room, msgId, rxnKey) {
+  const fb = window.__ssFirebase;
+  const norm = normalizeRoomId(room);
+  if (!fb || !norm || !/^[a-zA-Z0-9_-]{8,64}$/.test(msgId)) return;
+  if (!adminSession.isAdmin && (chatGlobalConfig.locked || isSelfCurrentlyBanned())) return;
+  const list = chatRoomCache.get(norm) || [];
+  const msg = list.find(x => x.id === msgId);
+  const currentArr = (msg && msg.reactions && Array.isArray(msg.reactions[rxnKey])) ? msg.reactions[rxnKey] : [];
+  const hasReacted = currentArr.includes(chatSenderId);
+  fb.updateDoc(fb.doc(fb.db, "chat_rooms", norm, "messages", msgId), {
+    [`reactions.${rxnKey}`]: hasReacted ? fb.arrayRemove(chatSenderId) : fb.arrayUnion(chatSenderId)
+  }).catch(() => {
+    showToast("Could not update reaction right now.");
+  });
+}
+
+async function writeModLogHtml(action, targetId, detail) {
+  const fb = window.__ssFirebase;
+  if (!fb || !adminSession.user) return;
+  const logId = genSafeId("log");
+  try {
+    await fb.setDoc(fb.doc(fb.db, "moderation_logs", logId), {
+      id: logId,
+      action: String(action).slice(0, 40),
+      targetId: String(targetId).slice(0, 160),
+      detail: String(detail).slice(0, 200),
+      actorUid: adminSession.user.uid,
+      actorName: String(adminSession.user.displayName || "Admin").slice(0, 60),
+      createdAt: fb.serverTimestamp()
+    });
+  } catch {}
+}
+
+async function saveGlobalConfigHtml(patch, toastText) {
+  const fb = window.__ssFirebase;
+  if (!fb || !adminSession.user) return;
+  const nextWords = (patch.blockedWords ?? chatGlobalConfig.blockedWords ?? []).map(w => String(w).trim().toLowerCase()).filter(w => w.length >= 2 && w.length <= 40).slice(0, 100);
+  const payload = {
+    locked: patch.locked ?? chatGlobalConfig.locked,
+    slowModeSeconds: Math.min(120, Math.max(3, Number(patch.slowModeSeconds ?? chatGlobalConfig.slowModeSeconds ?? 3))),
+    allowGifs: patch.allowGifs ?? chatGlobalConfig.allowGifs,
+    allowCustomGifUrls: patch.allowCustomGifUrls ?? chatGlobalConfig.allowCustomGifUrls,
+    blockedWords: Array.from(new Set(nextWords)),
+    pinnedText: String(patch.pinnedText ?? chatGlobalConfig.pinnedText ?? "").trim().slice(0, 220),
+    pinnedAuthor: String(patch.pinnedAuthor ?? chatGlobalConfig.pinnedAuthor ?? adminSession.user.displayName ?? "Admin").trim().slice(0, 24),
+    updatedAt: fb.serverTimestamp(),
+    updatedByUid: adminSession.user.uid
+  };
+  try {
+    await fb.setDoc(fb.doc(fb.db, "chat_config", "global"), payload);
+    await writeModLogHtml("update_config", "global", `Locked:${payload.locked} Slow:${payload.slowModeSeconds}s`);
+    if (toastText) showToast(toastText);
+  } catch {
+    showToast("Admin permission required to update settings.");
+  }
+}
+
+function attachAdminListsIfOpen() {
+  adminDataUnsubs.forEach(u => u());
+  adminDataUnsubs = [];
+  const fb = window.__ssFirebase;
+  const overlay = $("#adminConsoleOverlay");
+  if (!fb || !adminSession.isAdmin || !overlay?.classList.contains("open")) return;
+  adminDataUnsubs.push(fb.onSnapshot(fb.query(fb.collection(fb.db, "chat_bans"), fb.limit(100)), snap => {
+    adminBansList = [];
+    snap.forEach(d => adminBansList.push({ id: d.id, ...d.data() }));
+    renderAdminModalBody();
+  }, () => {}));
+  adminDataUnsubs.push(fb.onSnapshot(fb.query(fb.collection(fb.db, "admins"), fb.limit(50)), snap => {
+    adminRolesList = [];
+    snap.forEach(d => adminRolesList.push({ id: d.id, ...d.data() }));
+    renderAdminModalBody();
+  }, () => {}));
+  adminDataUnsubs.push(fb.onSnapshot(fb.query(fb.collection(fb.db, "admin_invites"), fb.limit(50)), snap => {
+    adminInvitesList = [];
+    snap.forEach(d => adminInvitesList.push({ id: d.id, ...d.data() }));
+    renderAdminModalBody();
+  }, () => {}));
+  adminDataUnsubs.push(fb.onSnapshot(fb.query(fb.collection(fb.db, "moderation_logs"), fb.orderBy("createdAt", "desc"), fb.limit(25)), snap => {
+    adminLogsList = [];
+    snap.forEach(d => adminLogsList.push({ id: d.id, ...d.data() }));
+    renderAdminModalBody();
+  }, () => {}));
+}
+
+function renderAdminModalBody() {
+  const body = $("#adminBody"), sub = $("#adminSubline"), signOutBtn = $("#adminSignOutBtn");
+  if (!body) return;
+  if (signOutBtn) signOutBtn.style.display = adminSession.user ? "inline-flex" : "none";
+  if (sub) {
+    sub.textContent = adminSession.isAdmin
+      ? `Signed in as ${adminSession.user?.displayName || "Admin"} (${adminSession.role})`
+      : "Tight anti-spam, URL & profanity filters active";
+  }
+
+  if (!adminSession.user) {
+    body.innerHTML = `<div class="admin-card">
+      <strong style="color:#fff;font-size:13px">Admin Sign-In Required</strong>
+      <p style="color:#9bb1d4;line-height:1.5">Sign in with an authorized account to moderate live chat: delete messages, mute spammers, lock chat, adjust slow mode, pin announcements, and manage moderators.</p>
+      <div><button type="button" class="chat-send-btn" id="adminGoogleLoginBtn" data-admin-google-signin>Sign In</button></div>
+    </div>
+    <div class="admin-card">
+      <strong style="color:#dbeafe;text-transform:uppercase;font-size:11px">Moderator Access Policy</strong>
+      <p style="color:#8fa6cb;line-height:1.5">Moderation controls are restricted to verified site administrators and invited moderators. Live chat automatically enforces link blocking, profanity filtering, ban checks, and cooldown rate limiting.</p>
+    </div>`;
+    return;
+  }
+
+  if (!adminSession.isAdmin) {
+    body.innerHTML = `<div class="admin-card">
+      <strong style="color:#fff">Signed in as ${esc(adminSession.user.displayName || "Guest Account")}</strong>
+      <p style="color:#9bb1d4">This account does not have an Admin or Moderator role yet.</p>
+      ${adminSession.pendingInviteRole ? `<div class="admin-row" style="padding:8px;border-radius:8px;background:rgba(37,99,235,.2);border:1px solid #3b82f6"><span>Pending <strong>${esc(adminSession.pendingInviteRole)}</strong> invite found!</span><button type="button" class="chat-send-btn" id="claimInviteBtn">Activate Role</button></div>` : ""}
+      <div class="admin-row">
+        <span class="admin-pill" style="max-width:440px;overflow:hidden;text-overflow:ellipsis">ID: ${esc(adminSession.user.uid)}</span>
+        <button type="button" class="chat-mod-btn" id="copyUidBtn">Copy ID</button>
+      </div>
+    </div>`;
+    return;
+  }
+
+  const tabsHtml = `<div class="admin-tabs">
+    <button type="button" class="admin-tab ${adminModalTab === "controls" ? "active" : ""}" data-admin-tab="controls">Room Rules</button>
+    <button type="button" class="admin-tab ${adminModalTab === "bans" ? "active" : ""}" data-admin-tab="bans">Banned (${adminBansList.length})</button>
+    <button type="button" class="admin-tab ${adminModalTab === "admins" ? "active" : ""}" data-admin-tab="admins">Admins (${adminRolesList.length})</button>
+    <button type="button" class="admin-tab ${adminModalTab === "logs" ? "active" : ""}" data-admin-tab="logs">Mod Log</button>
+  </div>`;
+
+  if (adminModalTab === "controls") {
+    body.innerHTML = `${tabsHtml}
+      <div class="admin-card">
+        <div class="admin-row">
+          <div><strong style="color:#fff">${chatGlobalConfig.locked ? "Chat Locked" : "Chat Open"}</strong><div style="font-size:11px;color:#8fa6cb">Toggle read-only emergency mode</div></div>
+          <button type="button" class="chat-mod-btn ${chatGlobalConfig.locked ? "active" : ""}" id="toggleLockBtn">${chatGlobalConfig.locked ? "Unlock Chat" : "Lock Chat"}</button>
+        </div>
+        <div class="admin-row">
+          <strong style="color:#fff">Slow Mode Cooldown</strong>
+          <div style="display:flex;gap:6px">${[3, 10, 30, 60].map(s => `<button type="button" class="chat-mod-btn ${chatGlobalConfig.slowModeSeconds === s ? "active" : ""}" data-slow-sec="${s}">${s}s</button>`).join("")}</div>
+        </div>
+        <div class="admin-row">
+          <strong style="color:#fff">Allow Sports GIFs</strong>
+          <button type="button" class="chat-mod-btn ${chatGlobalConfig.allowGifs ? "active" : ""}" id="toggleGifsBtn">${chatGlobalConfig.allowGifs ? "ENABLED" : "BLOCKED"}</button>
+        </div>
+        <div class="admin-row">
+          <strong style="color:#fff">Allow Giphy/Tenor GIF URLs</strong>
+          <button type="button" class="chat-mod-btn ${chatGlobalConfig.allowCustomGifUrls ? "active" : ""}" id="toggleCustomGifsBtn">${chatGlobalConfig.allowCustomGifUrls ? "ENABLED" : "BUNDLED ONLY"}</button>
+        </div>
+      </div>
+      <div class="admin-card">
+        <strong style="color:#fff">Pinned Announcement</strong>
+        <div class="chat-form">
+          <input type="text" id="adminPinnedInput" class="chat-input" maxlength="220" value="${esc(chatGlobalConfig.pinnedText || "")}" placeholder="Pin match notice or rules...">
+          <button type="button" class="chat-send-btn" id="savePinnedBtn">Save</button>
+        </div>
+      </div>
+      <div class="admin-card">
+        <strong style="color:#fff">Custom Blocked Words</strong>
+        <form class="chat-form" id="adminWordForm">
+          <input type="text" id="adminWordInput" class="chat-input" maxlength="40" placeholder="Add blocked keyword...">
+          <button type="submit" class="chat-send-btn">Add</button>
+        </form>
+        <div style="display:flex;flex-wrap:wrap;gap:6px">${(chatGlobalConfig.blockedWords || []).map(w => `<span class="admin-word-chip">${esc(w)}<button type="button" data-del-word="${esc(w)}" style="color:#f87171">✕</button></span>`).join("")}</div>
+      </div>
+      <div class="admin-card admin-row">
+        <div><strong style="color:#fff">Clear Room (${esc(hubChatRoom)})</strong><div style="font-size:11px;color:#8fa6cb">Removes up to 100 messages</div></div>
+        <button type="button" class="admin-danger-btn" id="purgeRoomBtn">Purge Room</button>
+      </div>`;
+  } else if (adminModalTab === "bans") {
+    body.innerHTML = `${tabsHtml}${adminBansList.length ? adminBansList.map(b => `<div class="admin-card admin-row">
+      <div><strong style="color:#fff">${esc(b.author || "Fan")}</strong> <span class="admin-pill">${esc(b.senderId || b.id)}</span><div style="color:#9bb1d4;margin-top:4px">${esc(b.reason || "Violation")}</div></div>
+      <button type="button" class="chat-mod-btn" data-unban-id="${esc(b.senderId || b.id)}" data-unban-author="${esc(b.author || "")}">Unban</button>
+    </div>`).join("") : `<div style="padding:24px;text-align:center;color:#7d95bc">No banned users right now.</div>`}`;
+  } else if (adminModalTab === "admins") {
+    const maskInv = v => { const u = String(v || "").split("@")[0] || ""; return u.length > 2 ? `${u.slice(0, 2)}***` : "Invited user"; };
+    body.innerHTML = `${tabsHtml}
+      <form class="admin-card" id="adminInviteForm">
+        <strong style="color:#fff">Invite Moderator / Admin</strong>
+        <div class="chat-form">
+          <input type="email" id="adminInviteEmail" class="chat-input" required placeholder="moderator@example.com">
+          <select id="adminInviteRole" class="chat-room-select"><option value="moderator">Moderator</option><option value="admin">Admin</option></select>
+          <button type="submit" class="chat-send-btn">Invite</button>
+        </div>
+      </form>
+      ${adminRolesList.map(a => `<div class="admin-card admin-row">
+        <div><strong style="color:#fff">${esc(a.displayName || "Admin")}</strong> <span class="admin-pill">${esc(a.role || "admin")}</span><div style="color:#8fa6cb;margin-top:3px;font-family:monospace;font-size:11px">ID: ${esc(a.uid || a.id || "")}</div></div>
+        ${a.role !== "super_admin" && a.uid !== adminSession.user.uid ? `<button type="button" class="admin-danger-btn" data-revoke-uid="${esc(a.uid || a.id)}">Revoke</button>` : ""}
+      </div>`).join("")}
+      ${adminInvitesList.map(inv => `<div class="admin-card admin-row">
+        <div><strong style="color:#fff">${esc(maskInv(inv.email || inv.id))}</strong> <span class="admin-pill">Pending: ${esc(inv.role)}</span></div>
+        <button type="button" class="chat-mod-btn" data-cancel-invite="${esc(inv.email || inv.id)}">Cancel</button>
+      </div>`).join("")}`;
+  } else {
+    body.innerHTML = `${tabsHtml}${adminLogsList.length ? adminLogsList.map(l => `<div class="admin-card">
+      <div class="admin-row"><span class="admin-pill">${esc(l.action || "mod")}</span><strong style="color:#fff">${esc(l.actorName || "Admin")}</strong></div>
+      <div style="color:#9bb1d4">${esc(l.detail || "")}</div>
+    </div>`).join("") : `<div style="padding:24px;text-align:center;color:#7d95bc">No moderation actions logged yet.</div>`}`;
+  }
+}
+
+function openAdminConsole() {
+  $("#adminConsoleOverlay")?.classList.add("open");
+  attachAdminListsIfOpen();
+  renderAdminModalBody();
+}
+
 function initCloudRealtime() {
-  if (!window.__ssFirebase) return;
+  const fb = window.__ssFirebase;
+  if (!fb) return;
   if (!presenceStarted) {
     presenceStarted = true;
     attachPresenceListener();
@@ -2904,8 +3764,73 @@ function initCloudRealtime() {
       }
     });
     window.addEventListener("pagehide", () => {
-      const fb = window.__ssFirebase;
-      if (fb) fb.deleteDoc(fb.doc(fb.db, "presence", presenceSessionId)).catch(() => {});
+      fb.deleteDoc(fb.doc(fb.db, "presence", presenceSessionId)).catch(() => {});
+    });
+
+    fb.onSnapshot(fb.doc(fb.db, "chat_config", "global"), snap => {
+      if (snap.exists()) {
+        const d = snap.data();
+        chatGlobalConfig = {
+          locked: Boolean(d.locked),
+          slowModeSeconds: typeof d.slowModeSeconds === "number" ? Math.min(120, Math.max(3, d.slowModeSeconds)) : 3,
+          allowGifs: d.allowGifs !== false,
+          allowCustomGifUrls: d.allowCustomGifUrls !== false,
+          blockedWords: Array.isArray(d.blockedWords) ? d.blockedWords : [],
+          pinnedText: typeof d.pinnedText === "string" ? d.pinnedText : "",
+          pinnedAuthor: typeof d.pinnedAuthor === "string" ? d.pinnedAuthor : ""
+        };
+      } else {
+        chatGlobalConfig = { ...DEFAULT_CHAT_CONFIG };
+      }
+      syncChatPolicyDom();
+      renderAllVisibleChats();
+      if ($("#adminConsoleOverlay")?.classList.contains("open")) renderAdminModalBody();
+    }, () => {});
+
+    fb.onSnapshot(fb.doc(fb.db, "chat_bans", chatSenderId), snap => {
+      if (!snap.exists()) selfBanRecord = null;
+      else {
+        const d = snap.data();
+        const exp = d.expiresAt && typeof d.expiresAt.toMillis === "function" ? d.expiresAt.toMillis() : null;
+        selfBanRecord = (exp !== null && exp <= Date.now()) ? null : { senderId: chatSenderId, reason: d.reason || "Muted", expiresAt: exp };
+      }
+      syncChatPolicyDom();
+      renderAllVisibleChats();
+    }, () => {});
+
+    fb.onAuthStateChanged(fb.auth, async user => {
+      if (!user) {
+        adminSession = { authReady: true, user: null, isAdmin: false, isSuperAdmin: false, role: null, pendingInviteRole: null };
+        syncChatPolicyDom();
+        renderAllVisibleChats();
+        renderAdminModalBody();
+        return;
+      }
+      const emailLow = (user.email || "").toLowerCase();
+      const isSuper = user.emailVerified === true && emailLow === SUPER_ADMIN_EMAIL;
+      let role = isSuper ? "super_admin" : null;
+      let pendingInviteRole = null;
+      try {
+        const ref = fb.doc(fb.db, "admins", user.uid);
+        const snap = await fb.getDoc(ref);
+        if (snap.exists()) {
+          role = snap.data().role || role;
+        } else if (isSuper) {
+          await fb.setDoc(ref, {
+            uid: user.uid, email: emailLow, displayName: String(user.displayName || "Site Owner").slice(0, 60),
+            role: "super_admin", addedByUid: user.uid, createdAt: fb.serverTimestamp()
+          });
+          role = "super_admin";
+        } else if (user.emailVerified && emailLow) {
+          const inv = await fb.getDoc(fb.doc(fb.db, "admin_invites", emailLow));
+          if (inv.exists()) pendingInviteRole = inv.data().role === "admin" ? "admin" : "moderator";
+        }
+      } catch {}
+      adminSession = { authReady: true, user, isAdmin: role !== null, isSuperAdmin: isSuper || role === "super_admin", role, pendingInviteRole };
+      syncChatPolicyDom();
+      renderAllVisibleChats();
+      attachAdminListsIfOpen();
+      renderAdminModalBody();
     });
   }
   if (hubChatRoom) subscribeRoomFirestore(hubChatRoom);
@@ -4365,11 +5290,269 @@ saveChatDisplayName(chatDisplayName);
 bindChatNameEditor("#hubChatNameBtn", "#hubChatNameInput");
 bindChatNameEditor("#playerChatNameBtn", "#playerChatNameInput");
 
+function setScopeReply(scope, replyMeta) {
+  if (scope === "player") playerReplyTo = replyMeta;
+  else hubReplyTo = replyMeta;
+  const bar = $(scope === "player" ? "#playerReplyBar" : "#hubReplyBar");
+  const authEl = $(scope === "player" ? "#playerReplyAuthor" : "#hubReplyAuthor");
+  const txtEl = $(scope === "player" ? "#playerReplyText" : "#hubReplyText");
+  if (!bar) return;
+  if (replyMeta) {
+    if (authEl) authEl.textContent = `Replying to ${replyMeta.author}:`;
+    if (txtEl) txtEl.textContent = replyMeta.text;
+    bar.classList.add("open");
+    $(scope === "player" ? "#playerChatInput" : "#hubChatInput")?.focus();
+  } else {
+    bar.classList.remove("open");
+  }
+}
+
+function setupScopeAdvancedChat(scope) {
+  const isP = scope === "player";
+  const feedEl = $(isP ? "#playerChatFeed" : "#hubChatFeed");
+  const drawer = $(isP ? "#playerGifDrawer" : "#hubGifDrawer");
+  const toggleBtn = $(isP ? "#playerGifToggleBtn" : "#hubGifToggleBtn");
+  const closeBtn = $(isP ? "#playerGifCloseBtn" : "#hubGifCloseBtn");
+  const tabsEl = $(isP ? "#playerGifTabs" : "#hubGifTabs");
+  const searchEl = $(isP ? "#playerGifSearch" : "#hubGifSearch");
+  const gridEl = $(isP ? "#playerGifGrid" : "#hubGifGrid");
+  const customInp = $(isP ? "#playerGifCustomInput" : "#hubGifCustomInput");
+  const customBtn = $(isP ? "#playerGifCustomSend" : "#hubGifCustomSend");
+  const cancelReplyBtn = $(isP ? "#playerReplyCancel" : "#hubReplyCancel");
+  let activeCat = "all";
+
+  const renderGifs = () => {
+    if (!gridEl) return;
+    const q = (searchEl?.value || "").trim().toLowerCase();
+    const list = SPORTS_GIFS.filter(g => (activeCat === "all" || g.category === activeCat) && (!q || g.label.toLowerCase().includes(q) || g.keywords.includes(q)));
+    gridEl.innerHTML = list.map(g => `<button type="button" class="chat-gif-tile" data-gif-url="${esc(g.url)}" data-gif-option="${esc(g.id)}" title="${esc(g.label)}"><img src="${esc(g.url)}" alt="${esc(g.label)}" loading="lazy"></button>`).join("");
+  };
+  renderGifs();
+
+  toggleBtn?.addEventListener("click", () => {
+    const willOpen = !drawer?.classList.contains("open");
+    drawer?.classList.toggle("open", willOpen);
+    toggleBtn.classList.toggle("active", willOpen);
+  });
+  closeBtn?.addEventListener("click", () => {
+    drawer?.classList.remove("open");
+    toggleBtn?.classList.remove("active");
+  });
+  tabsEl?.addEventListener("click", e => {
+    const btn = e.target.closest("[data-gif-cat]");
+    if (!btn) return;
+    activeCat = btn.dataset.gifCat || "all";
+    tabsEl.querySelectorAll("[data-gif-cat]").forEach(b => b.classList.toggle("active", b === btn));
+    renderGifs();
+  });
+  searchEl?.addEventListener("input", renderGifs);
+  gridEl?.addEventListener("click", e => {
+    const tile = e.target.closest("[data-gif-url]");
+    if (!tile) return;
+    const room = isP ? playerChatRoom : hubChatRoom;
+    const reply = isP ? playerReplyTo : hubReplyTo;
+    const inp = $(isP ? "#playerChatInput" : "#hubChatInput");
+    if (room && sendChatText(room, inp?.value || "", { gifUrl: tile.dataset.gifUrl, replyTo: reply })) {
+      if (inp) inp.value = "";
+      setScopeReply(scope, null);
+      drawer?.classList.remove("open");
+      toggleBtn?.classList.remove("active");
+    }
+  });
+  customBtn?.addEventListener("click", () => {
+    const room = isP ? playerChatRoom : hubChatRoom;
+    const reply = isP ? playerReplyTo : hubReplyTo;
+    const customUrl = (customInp?.value || "").trim();
+    if (!isAllowedGifUrl(customUrl, adminSession.isAdmin || chatGlobalConfig.allowGifs, adminSession.isAdmin || chatGlobalConfig.allowCustomGifUrls)) {
+      showToast("Only bundled sports GIFs or Giphy/Tenor GIF URLs are allowed.");
+      return;
+    }
+    if (room && sendChatText(room, "", { gifUrl: customUrl, replyTo: reply })) {
+      if (customInp) customInp.value = "";
+      setScopeReply(scope, null);
+      drawer?.classList.remove("open");
+      toggleBtn?.classList.remove("active");
+    }
+  });
+  cancelReplyBtn?.addEventListener("click", () => setScopeReply(scope, null));
+
+  feedEl?.addEventListener("click", async e => {
+    const fb = window.__ssFirebase;
+    const room = isP ? playerChatRoom : hubChatRoom;
+    const norm = normalizeRoomId(room);
+    const delBtn = e.target.closest("[data-action-delete]");
+    if (delBtn && fb && adminSession.isAdmin) {
+      const msgId = delBtn.dataset.actionDelete;
+      await fb.deleteDoc(fb.doc(fb.db, "chat_rooms", norm, "messages", msgId)).catch(() => showToast("Delete failed."));
+      await writeModLogHtml("delete_message", msgId, `Deleted message in ${norm}`);
+      showToast("Message removed.");
+      return;
+    }
+    const banMenuBtn = e.target.closest("[data-action-banmenu]");
+    if (banMenuBtn && adminSession.isAdmin) {
+      const key = `${scope}:${banMenuBtn.dataset.actionBanmenu}`;
+      openBanMenuKey = openBanMenuKey === key ? null : key;
+      renderAllVisibleChats();
+      return;
+    }
+    const banExec = e.target.closest("[data-ban-exec]");
+    if (banExec && fb && adminSession.isAdmin) {
+      const msgId = banExec.dataset.banExec;
+      const mins = Number(banExec.dataset.mins || 0);
+      const list = chatRoomCache.get(norm) || [];
+      const target = list.find(x => x.id === msgId);
+      openBanMenuKey = null;
+      if (target && target.senderId) {
+        const exp = mins > 0 ? fb.Timestamp.fromMillis(Date.now() + mins * 60000) : null;
+        await fb.setDoc(fb.doc(fb.db, "chat_bans", target.senderId), {
+          senderId: target.senderId, author: target.author || "Fan", reason: "Chat rules violation",
+          bannedByUid: adminSession.user.uid, expiresAt: exp, createdAt: fb.serverTimestamp()
+        }).catch(() => {});
+        await fb.deleteDoc(fb.doc(fb.db, "chat_rooms", norm, "messages", msgId)).catch(() => {});
+        await writeModLogHtml("ban_user", target.senderId, `Muted ${target.author} (${mins > 0 ? mins + "m" : "Permanent"})`);
+        showToast(`Muted ${target.author}.`);
+      }
+      return;
+    }
+    const rxnToggle = e.target.closest("[data-toggle-rxn]");
+    if (rxnToggle) {
+      openPickerMsgKey = null;
+      toggleMessageReaction(room, rxnToggle.dataset.toggleRxn, rxnToggle.dataset.rxnKey);
+      return;
+    }
+    const reactBtn = e.target.closest("[data-action-react]");
+    if (reactBtn) {
+      const key = `${scope}:${reactBtn.dataset.actionReact}`;
+      openPickerMsgKey = openPickerMsgKey === key ? null : key;
+      renderAllVisibleChats();
+      return;
+    }
+    const replyBtn = e.target.closest("[data-action-reply]");
+    if (replyBtn) {
+      const list = chatRoomCache.get(norm) || [];
+      const target = list.find(x => x.id === replyBtn.dataset.actionReply);
+      if (target) {
+        openPickerMsgKey = null;
+        openBanMenuKey = null;
+        setScopeReply(scope, { id: target.id, author: target.author, text: (target.text || "Sent a GIF").slice(0, 140) });
+      }
+      return;
+    }
+    const quoteBtn = e.target.closest("[data-quote-target]");
+    if (quoteBtn) {
+      const node = feedEl.querySelector(`[data-msg-id="${CSS.escape(quoteBtn.dataset.quoteTarget)}"]`);
+      if (node) {
+        node.scrollIntoView({ behavior: "smooth", block: "center" });
+        node.classList.add("flash");
+        setTimeout(() => node.classList.remove("flash"), 1400);
+      }
+    }
+  });
+}
+
+setupScopeAdvancedChat("hub");
+setupScopeAdvancedChat("player");
+
+$("#hubAdminBtn")?.addEventListener("click", openAdminConsole);
+$("#playerAdminBtn")?.addEventListener("click", openAdminConsole);
+$("#adminCloseBtn")?.addEventListener("click", () => {
+  $("#adminConsoleOverlay")?.classList.remove("open");
+  adminDataUnsubs.forEach(u => u());
+  adminDataUnsubs = [];
+});
+$("#adminSignOutBtn")?.addEventListener("click", () => {
+  const fb = window.__ssFirebase;
+  if (fb) fb.signOut(fb.auth).catch(() => {});
+});
+$("#adminBody")?.addEventListener("click", async e => {
+  const fb = window.__ssFirebase;
+  if (!fb) return;
+  if (e.target.id === "adminGoogleLoginBtn") {
+    const prov = new fb.GoogleAuthProvider();
+    prov.setCustomParameters({ prompt: "select_account" });
+    fb.signInWithPopup(fb.auth, prov).catch(() => showToast("Sign-in failed."));
+    return;
+  }
+  if (e.target.id === "copyUidBtn" && adminSession.user?.uid) {
+    navigator.clipboard?.writeText(adminSession.user.uid).then(() => showToast("Account ID copied."));
+    return;
+  }
+  if (e.target.id === "claimInviteBtn" && adminSession.user?.emailVerified) {
+    const emailLow = adminSession.user.email.toLowerCase();
+    const inv = await fb.getDoc(fb.doc(fb.db, "admin_invites", emailLow));
+    if (inv.exists()) {
+      const role = inv.data().role === "admin" ? "admin" : "moderator";
+      await fb.setDoc(fb.doc(fb.db, "admins", adminSession.user.uid), {
+        uid: adminSession.user.uid, email: emailLow, displayName: String(adminSession.user.displayName || "Moderator").slice(0, 60),
+        role, addedByUid: adminSession.user.uid, createdAt: fb.serverTimestamp()
+      });
+      await fb.deleteDoc(fb.doc(fb.db, "admin_invites", emailLow)).catch(() => {});
+      location.reload();
+    }
+    return;
+  }
+  const tabBtn = e.target.closest("[data-admin-tab]");
+  if (tabBtn) { adminModalTab = tabBtn.dataset.adminTab; renderAdminModalBody(); return; }
+  if (e.target.id === "toggleLockBtn") { await saveGlobalConfigHtml({ locked: !chatGlobalConfig.locked }, chatGlobalConfig.locked ? "Chat unlocked." : "Chat locked."); return; }
+  if (e.target.id === "toggleGifsBtn") { await saveGlobalConfigHtml({ allowGifs: !chatGlobalConfig.allowGifs }, "GIF setting updated."); return; }
+  if (e.target.id === "toggleCustomGifsBtn") { await saveGlobalConfigHtml({ allowCustomGifUrls: !chatGlobalConfig.allowCustomGifUrls }, "External GIF setting updated."); return; }
+  const slowBtn = e.target.closest("[data-slow-sec]");
+  if (slowBtn) { await saveGlobalConfigHtml({ slowModeSeconds: Number(slowBtn.dataset.slowSec) }, `Slow mode set to ${slowBtn.dataset.slowSec}s.`); return; }
+  if (e.target.id === "savePinnedBtn") { await saveGlobalConfigHtml({ pinnedText: $("#adminPinnedInput")?.value || "" }, "Pinned announcement saved."); return; }
+  const delWord = e.target.closest("[data-del-word]");
+  if (delWord) {
+    const next = (chatGlobalConfig.blockedWords || []).filter(w => w !== delWord.dataset.delWord);
+    await saveGlobalConfigHtml({ blockedWords: next }, "Removed blocked word.");
+    return;
+  }
+  if (e.target.id === "purgeRoomBtn") {
+    const snap = await fb.getDocs(fb.query(fb.collection(fb.db, "chat_rooms", hubChatRoom, "messages"), fb.limit(100)));
+    const batch = fb.writeBatch(fb.db);
+    snap.forEach(d => batch.delete(d.ref));
+    await batch.commit().catch(() => {});
+    await writeModLogHtml("clear_room", hubChatRoom, `Cleared ${snap.size} messages`);
+    showToast(`Cleared ${snap.size} messages.`);
+    return;
+  }
+  const unbanBtn = e.target.closest("[data-unban-id]");
+  if (unbanBtn) {
+    await fb.deleteDoc(fb.doc(fb.db, "chat_bans", unbanBtn.dataset.unbanId)).catch(() => {});
+    await writeModLogHtml("unban_user", unbanBtn.dataset.unbanId, `Unbanned ${unbanBtn.dataset.unbanAuthor || ""}`);
+    showToast("User unbanned.");
+    return;
+  }
+  const revUid = e.target.closest("[data-revoke-uid]");
+  if (revUid) { await fb.deleteDoc(fb.doc(fb.db, "admins", revUid.dataset.revokeUid)).catch(() => {}); showToast("Admin revoked."); return; }
+  const canInv = e.target.closest("[data-cancel-invite]");
+  if (canInv) { await fb.deleteDoc(fb.doc(fb.db, "admin_invites", canInv.dataset.cancelInvite)).catch(() => {}); showToast("Invite canceled."); }
+});
+$("#adminBody")?.addEventListener("submit", async e => {
+  const fb = window.__ssFirebase;
+  if (!fb) return;
+  if (e.target.id === "adminWordForm") {
+    e.preventDefault();
+    const w = ($("#adminWordInput")?.value || "").trim().toLowerCase();
+    if (w.length < 2) return;
+    await saveGlobalConfigHtml({ blockedWords: [...(chatGlobalConfig.blockedWords || []), w] }, `Added "${w}".`);
+  } else if (e.target.id === "adminInviteForm") {
+    e.preventDefault();
+    const email = ($("#adminInviteEmail")?.value || "").trim().toLowerCase();
+    const role = $("#adminInviteRole")?.value === "admin" ? "admin" : "moderator";
+    if (!/^[a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]{2,}$/.test(email)) { showToast("Enter a valid email address."); return; }
+    await fb.setDoc(fb.doc(fb.db, "admin_invites", email), {
+      email, role, invitedByUid: adminSession.user.uid, createdAt: fb.serverTimestamp()
+    }).catch(() => {});
+    await writeModLogHtml("invite_admin", "invite", `Invited new ${role}`);
+    showToast("Admin invite sent.");
+  }
+});
+
 $("#hubChatRoomSelect").onchange = e => {
   const prev = hubChatRoom;
   const next = e.target.value || GLOBAL_CHAT_ROOM;
   if (prev && prev !== next && prev !== playerChatRoom) leaveChatRoom(prev);
   hubChatRoom = next;
+  setScopeReply("hub", null);
   joinChatRoom(next);
 };
 
@@ -4377,16 +5560,20 @@ $("#hubChatForm").onsubmit = e => {
   e.preventDefault();
   const inp = $("#hubChatInput");
   if (!inp.value.trim()) return;
-  if (sendChatText(hubChatRoom, inp.value)) inp.value = "";
-  else showToast("Connecting to live chat… try again in a moment.");
+  if (sendChatText(hubChatRoom, inp.value, { replyTo: hubReplyTo })) {
+    inp.value = "";
+    setScopeReply("hub", null);
+  }
 };
 
 $("#playerChatForm").onsubmit = e => {
   e.preventDefault();
   const inp = $("#playerChatInput");
   if (!inp.value.trim() || !playerChatRoom) return;
-  if (sendChatText(playerChatRoom, inp.value)) inp.value = "";
-  else showToast("Connecting to live chat… try again in a moment.");
+  if (sendChatText(playerChatRoom, inp.value, { replyTo: playerReplyTo })) {
+    inp.value = "";
+    setScopeReply("player", null);
+  }
 };
 
 $$("[data-chat-react]").forEach(btn => {
@@ -4395,13 +5582,16 @@ $$("[data-chat-react]").forEach(btn => {
     const emoji = btn.dataset.emoji || "🔥";
     const inp = scope === "player" ? $("#playerChatInput") : $("#hubChatInput");
     const room = scope === "player" ? playerChatRoom : hubChatRoom;
+    const reply = scope === "player" ? playerReplyTo : hubReplyTo;
     if (!room) return;
     if (inp && inp.value.trim()) {
       inp.value = `${inp.value}${inp.value.endsWith(" ") ? "" : " "}${emoji} `.slice(0, 280);
       inp.focus();
       return;
     }
-    sendChatText(room, emoji);
+    if (sendChatText(room, emoji, { replyTo: reply })) {
+      setScopeReply(scope, null);
+    }
   };
 });
 

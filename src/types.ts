@@ -61,12 +61,81 @@ export interface PlayerTelemetry {
   playbackState: string;
 }
 
+export type ReactionKey =
+  | 'fire'
+  | 'heart'
+  | 'laugh'
+  | 'clap'
+  | 'cricket'
+  | 'football'
+  | 'wow';
+
+export interface ChatReplyMeta {
+  id: string;
+  author: string;
+  text: string;
+}
+
 export interface ChatMessage {
   id: string;
   room: string;
   author: string;
   text: string;
   senderId?: string;
+  authorUid?: string;
+  isAdmin?: boolean;
+  gifUrl?: string;
+  replyTo?: ChatReplyMeta;
+  reactions?: Partial<Record<ReactionKey, string[]>>;
+  createdAt: number;
+}
+
+export type AdminRoleType = 'super_admin' | 'admin' | 'moderator';
+
+export interface AdminRecord {
+  uid: string;
+  email: string;
+  displayName: string;
+  role: AdminRoleType;
+  addedByUid: string;
+  createdAt: number;
+}
+
+export interface AdminInviteRecord {
+  email: string;
+  role: 'admin' | 'moderator';
+  invitedByUid: string;
+  createdAt: number;
+}
+
+export interface ChatGlobalConfig {
+  locked: boolean;
+  slowModeSeconds: number;
+  allowGifs: boolean;
+  allowCustomGifUrls: boolean;
+  blockedWords: string[];
+  pinnedText: string;
+  pinnedAuthor: string;
+  updatedAt: number;
+  updatedByUid: string;
+}
+
+export interface ChatBanRecord {
+  senderId: string;
+  author: string;
+  reason: string;
+  bannedByUid: string;
+  expiresAt: number | null;
+  createdAt: number;
+}
+
+export interface ModerationLogEntry {
+  id: string;
+  action: string;
+  targetId: string;
+  detail: string;
+  actorUid: string;
+  actorName: string;
   createdAt: number;
 }
 

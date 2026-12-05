@@ -7,7 +7,41 @@ service cloud.firestore {
       allow read, write: if false;
     }
 
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(uid) {
+      return isSignedIn() && request.auth.uid == uid;
+    }
+
+    function isBootstrappedSuperAdmin() {
+      return isVerifiedUser()
+        && request.auth.token.email == 'eshmarai2055@gmail.com';
+    }
+
+    function isAdmin() {
+      return isBootstrappedSuperAdmin()
+        || (isVerifiedUser() && exists(/databases/$(database)/documents/admins/$(request.auth.uid)));
+    }
+
     function isValidId(id) {
+      return id is string && id.size() >= 8 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidMsgId(id) {
       return id is string && id.size() >= 8 && id.size() <= 64 && id.matches('^[a-zA-Z0-9_\\-]+$');
     }
 
@@ -19,22 +53,193 @@ service cloud.firestore {
       return slug is string && slug.size() <= 80 && slug.matches('^[a-z0-9\\-]*$');
     }
 
-    function incoming() {
-      return request.resource.data;
+    function isValidEmailKey(emailKey) {
+      return emailKey is string
+        && emailKey.size() >= 5
+        && emailKey.size() <= 160
+        && emailKey.matches('^[a-z0-9._%+\\-]+@[a-z0-9.\\-]+\\.[a-z]{2,}$');
     }
 
-    function existing() {
-      return resource.data;
+    function hasBlockedUrl(val) {
+      return val.lower().matches('.*(https?://|ftp://|www\\.|t\\.me/|wa\\.me/|bit\\.ly/|tinyurl\\.com/|goo\\.gl/|discord\\.gg|discord\\.com/invite|youtu\\.be/|instagram\\.com/|facebook\\.com/|tiktok\\.com/|telegram\\.me/).*')
+        || val.lower().matches('.*\\b[a-z0-9\\-]{2,}\\.(com|net|org|io|xyz|gg|tv|info|biz|top|club|site|online|link|cc|ly|vip|shop|store|pro|app|dev|fun|stream|cricket|bet|casino)\\b.*')
+        || val.lower().matches('.*\\b[a-z0-9\\-]{2,}\\.(co\\.uk|co\\.in|com\\.np|com\\.au|com\\.pk|com\\.bd)\\b.*')
+        || val.lower().matches('.*\\b[0-9]{1,3}(\\.[0-9]{1,3}){3}\\b.*');
+    }
+
+    function hasVulgarText(val) {
+      return val.lower().matches('.*\\b(fuck|fucking|fucker|fucked|fucks|motherfucker|shit|bullshit|shitty|bitch|bitches|asshole|bastard|cunt|dick|cock|pussy|whore|slut|nigger|nigga|faggot|fag|retard|retarded|rape|rapist|porn|porno|pornography|xxx|nude|nudes|hentai|bhenchod|behenchod|madarchod|bhosdike|bhosdi|chutiya|chut|gandu|randi|harami|kamina|machikne|muji|lado|puti|chikne)\\b.*');
+    }
+
+    function isCleanChatText(val) {
+      return val is string && !hasBlockedUrl(val) && !hasVulgarText(val);
+    }
+
+    function isLocalGifUrl(url) {
+      return url is string
+        && url.size() >= 5
+        && url.size() <= 120
+        && url.matches('^/gifs/[a-z0-9\\-]+\\.gif$');
+    }
+
+    function isTrustedExternalGifUrl(url) {
+      return url is string
+        && url.size() >= 15
+        && url.size() <= 400
+        && url.matches('^https://(media[0-9]*\\.giphy\\.com|i\\.giphy\\.com|media\\.tenor\\.com|c\\.tenor\\.com)/[a-zA-Z0-9_\\-./?=&%]+$');
+    }
+
+    function hasGlobalConfig() {
+      return exists(/databases/$(database)/documents/chat_config/global);
+    }
+
+    function globalConfig() {
+      return get(/databases/$(database)/documents/chat_config/global).data;
+    }
+
+    function isChatLocked() {
+      return hasGlobalConfig() && globalConfig().locked == true;
+    }
+
+    function canPostGifs() {
+      return !hasGlobalConfig() || globalConfig().allowGifs == true;
+    }
+
+    function canPostCustomGifUrls() {
+      return !hasGlobalConfig() || globalConfig().allowCustomGifUrls == true;
+    }
+
+    function effectiveCooldownSeconds() {
+      return (hasGlobalConfig() && globalConfig().slowModeSeconds is int && globalConfig().slowModeSeconds >= 3 && globalConfig().slowModeSeconds <= 120)
+        ? globalConfig().slowModeSeconds
+        : 3;
+    }
+
+    function isSenderBanned(senderId) {
+      return exists(/databases/$(database)/documents/chat_bans/$(senderId))
+        && (
+          !('expiresAt' in get(/databases/$(database)/documents/chat_bans/$(senderId)).data)
+          || get(/databases/$(database)/documents/chat_bans/$(senderId)).data.expiresAt == null
+          || get(/databases/$(database)/documents/chat_bans/$(senderId)).data.expiresAt > request.time
+        );
+    }
+
+    function isValidGifUrlPolicy(url) {
+      return isLocalGifUrl(url)
+        || (isTrustedExternalGifUrl(url) && (canPostCustomGifUrls() || isAdmin()));
+    }
+
+    function isValidReplyTo(reply) {
+      return reply is map
+        && reply.keys().hasAll(['id', 'author', 'text'])
+        && reply.keys().hasOnly(['id', 'author', 'text'])
+        && isValidMsgId(reply.id)
+        && isCleanChatText(reply.author) && reply.author.size() >= 1 && reply.author.size() <= 24
+        && isCleanChatText(reply.text) && reply.text.size() >= 1 && reply.text.size() <= 140;
+    }
+
+    function isValidReactionList(arr) {
+      return arr is list && arr.size() <= 100 && (arr.size() == 0 || arr[0] is string);
+    }
+
+    function isValidReactionsMap(r) {
+      return r is map
+        && r.keys().hasOnly(['fire', 'heart', 'laugh', 'clap', 'cricket', 'football', 'wow'])
+        && (!('fire' in r) || isValidReactionList(r['fire']))
+        && (!('heart' in r) || isValidReactionList(r['heart']))
+        && (!('laugh' in r) || isValidReactionList(r['laugh']))
+        && (!('clap' in r) || isValidReactionList(r['clap']))
+        && (!('cricket' in r) || isValidReactionList(r['cricket']))
+        && (!('football' in r) || isValidReactionList(r['football']))
+        && (!('wow' in r) || isValidReactionList(r['wow']));
     }
 
     function isValidChatMessage(data, roomId, messageId) {
-      return data.keys().hasAll(['id', 'room', 'author', 'text', 'senderId', 'createdAt'])
-        && data.keys().hasOnly(['id', 'room', 'author', 'text', 'senderId', 'createdAt'])
-        && data.id is string && data.id == messageId && isValidId(data.id)
+      return data.keys().hasAll(['id', 'room', 'author', 'text', 'senderId', 'reactions', 'createdAt'])
+        && data.keys().hasOnly(['id', 'room', 'author', 'text', 'senderId', 'reactions', 'createdAt', 'gifUrl', 'replyTo', 'isAdmin', 'authorUid'])
+        && data.id is string && data.id == messageId && isValidMsgId(data.id)
         && data.room is string && data.room == roomId && isValidRoomId(data.room)
+        && isCleanChatText(data.author) && data.author.size() >= 1 && data.author.size() <= 24
+        && data.senderId is string && isValidMsgId(data.senderId)
+        && data.reactions is map && data.reactions.size() == 0
+        && data.createdAt is timestamp && data.createdAt == request.time
+        && (!('authorUid' in data) || (isSignedIn() && data.authorUid == request.auth.uid && isValidId(data.authorUid)))
+        && (!('isAdmin' in data) || data.isAdmin == false || (data.isAdmin == true && isAdmin()))
+        && (!('gifUrl' in data) || ((canPostGifs() || isAdmin()) && isValidGifUrlPolicy(data.gifUrl)))
+        && (!('replyTo' in data) || isValidReplyTo(data.replyTo))
+        && (
+          (isCleanChatText(data.text) && data.text.size() >= 1 && data.text.size() <= 280)
+          || ('gifUrl' in data && isCleanChatText(data.text) && data.text.size() <= 280)
+        );
+    }
+
+    function isValidChatSender(data, senderId) {
+      return data.keys().hasAll(['senderId', 'lastSentAt'])
+        && data.keys().hasOnly(['senderId', 'lastSentAt'])
+        && data.senderId is string && data.senderId == senderId && isValidMsgId(data.senderId)
+        && data.lastSentAt is timestamp && data.lastSentAt == request.time;
+    }
+
+    function isValidBlockedWords(arr) {
+      return arr is list
+        && arr.size() <= 100
+        && (arr.size() == 0 || (arr[0] is string && arr[0].size() >= 2 && arr[0].size() <= 40));
+    }
+
+    function isValidChatConfig(data) {
+      return data.keys().hasAll(['locked', 'slowModeSeconds', 'allowGifs', 'allowCustomGifUrls', 'blockedWords', 'pinnedText', 'pinnedAuthor', 'updatedAt', 'updatedByUid'])
+        && data.keys().hasOnly(['locked', 'slowModeSeconds', 'allowGifs', 'allowCustomGifUrls', 'blockedWords', 'pinnedText', 'pinnedAuthor', 'updatedAt', 'updatedByUid'])
+        && data.locked is bool
+        && data.slowModeSeconds is int && data.slowModeSeconds >= 3 && data.slowModeSeconds <= 120
+        && data.allowGifs is bool
+        && data.allowCustomGifUrls is bool
+        && isValidBlockedWords(data.blockedWords)
+        && data.pinnedText is string && data.pinnedText.size() <= 220
+        && data.pinnedAuthor is string && data.pinnedAuthor.size() <= 24
+        && data.updatedAt is timestamp && data.updatedAt == request.time
+        && data.updatedByUid is string && data.updatedByUid == request.auth.uid;
+    }
+
+    function isValidChatBan(data, senderId) {
+      return data.keys().hasAll(['senderId', 'author', 'reason', 'bannedByUid', 'createdAt'])
+        && data.keys().hasOnly(['senderId', 'author', 'reason', 'bannedByUid', 'expiresAt', 'createdAt'])
+        && data.senderId is string && data.senderId == senderId && isValidMsgId(data.senderId)
         && data.author is string && data.author.size() >= 1 && data.author.size() <= 24
-        && data.text is string && data.text.size() >= 1 && data.text.size() <= 280
-        && data.senderId is string && isValidId(data.senderId)
+        && data.reason is string && data.reason.size() >= 1 && data.reason.size() <= 140
+        && data.bannedByUid is string && data.bannedByUid == request.auth.uid
+        && (!('expiresAt' in data) || data.expiresAt == null || data.expiresAt is timestamp)
+        && data.createdAt is timestamp && data.createdAt == request.time;
+    }
+
+    function isValidAdminRole(data, uid) {
+      return data.keys().hasAll(['uid', 'email', 'displayName', 'role', 'addedByUid', 'createdAt'])
+        && data.keys().hasOnly(['uid', 'email', 'displayName', 'role', 'addedByUid', 'createdAt'])
+        && data.uid is string && data.uid == uid && isValidId(data.uid)
+        && data.email is string && data.email.size() >= 5 && data.email.size() <= 160
+        && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 60
+        && data.role in ['super_admin', 'admin', 'moderator']
+        && data.addedByUid is string && data.addedByUid == request.auth.uid
+        && data.createdAt is timestamp && data.createdAt == request.time;
+    }
+
+    function isValidAdminInvite(data, emailKey) {
+      return data.keys().hasAll(['email', 'role', 'invitedByUid', 'createdAt'])
+        && data.keys().hasOnly(['email', 'role', 'invitedByUid', 'createdAt'])
+        && data.email is string && data.email.lower() == emailKey && isValidEmailKey(emailKey)
+        && data.role in ['admin', 'moderator']
+        && data.invitedByUid is string && data.invitedByUid == request.auth.uid
+        && data.createdAt is timestamp && data.createdAt == request.time;
+    }
+
+    function isValidModerationLog(data, logId) {
+      return data.keys().hasAll(['id', 'action', 'targetId', 'detail', 'actorUid', 'actorName', 'createdAt'])
+        && data.keys().hasOnly(['id', 'action', 'targetId', 'detail', 'actorUid', 'actorName', 'createdAt'])
+        && data.id is string && data.id == logId && isValidMsgId(data.id)
+        && data.action is string && data.action.size() >= 1 && data.action.size() <= 40
+        && data.targetId is string && data.targetId.size() >= 1 && data.targetId.size() <= 160
+        && data.detail is string && data.detail.size() >= 1 && data.detail.size() <= 200
+        && data.actorUid is string && data.actorUid == request.auth.uid
+        && data.actorName is string && data.actorName.size() >= 1 && data.actorName.size() <= 60
         && data.createdAt is timestamp && data.createdAt == request.time;
     }
 
@@ -52,13 +257,111 @@ service cloud.firestore {
       allow list, write: if false;
     }
 
-    // Public live fan chat messages (immutable append-only log per room)
+    // Public live fan chat messages with anti-spam rate-limit atomicity, URL/profanity filters, bans & admin moderation
     match /chat_rooms/{roomId}/messages/{messageId} {
-      allow get: if isValidRoomId(roomId) && isValidId(messageId);
+      allow get: if isValidRoomId(roomId) && isValidMsgId(messageId);
       allow list: if isValidRoomId(roomId) && request.query.limit <= 100;
       allow create: if isValidRoomId(roomId)
-        && isValidId(messageId)
-        && isValidChatMessage(incoming(), roomId, messageId);
+        && isValidMsgId(messageId)
+        && isValidChatMessage(incoming(), roomId, messageId)
+        && (
+          isAdmin()
+          || (
+            !isChatLocked()
+            && !isSenderBanned(incoming().senderId)
+            && getAfter(/databases/$(database)/documents/chat_senders/$(incoming().senderId)).data.lastSentAt == request.time
+          )
+        );
+      allow update: if isValidRoomId(roomId)
+        && isValidMsgId(messageId)
+        && (
+          isAdmin()
+          || (
+            !isChatLocked()
+            && incoming().diff(existing()).affectedKeys().hasOnly(['reactions'])
+            && isValidReactionsMap(incoming().reactions)
+          )
+        );
+      allow delete: if isValidRoomId(roomId) && isValidMsgId(messageId) && isAdmin();
+    }
+
+    // Atomic per-sender cooldown tracker preventing automated burst spam
+    match /chat_senders/{senderId} {
+      allow get: if isValidMsgId(senderId);
+      allow list: if false;
+      allow create: if isValidMsgId(senderId)
+        && isValidChatSender(incoming(), senderId)
+        && (isAdmin() || !isSenderBanned(senderId));
+      allow update: if isValidMsgId(senderId)
+        && isValidChatSender(incoming(), senderId)
+        && incoming().senderId == existing().senderId
+        && (
+          isAdmin()
+          || (
+            !isSenderBanned(senderId)
+            && request.time >= existing().lastSentAt + duration.value(effectiveCooldownSeconds(), 's')
+          )
+        );
+      allow delete: if isValidMsgId(senderId) && isAdmin();
+    }
+
+    // Global live chat moderation settings (public single-doc get, admin-only write)
+    match /chat_config/{configId} {
+      allow get: if configId == 'global';
+      allow list: if false;
+      allow create, update: if configId == 'global' && isAdmin() && isValidChatConfig(incoming());
+      allow delete: if configId == 'global' && isAdmin();
+    }
+
+    // Active chat bans/mutes (single-doc get by senderId without PII; list/write admin-only)
+    match /chat_bans/{senderId} {
+      allow get: if isValidMsgId(senderId) || isAdmin();
+      allow list: if isAdmin() && request.query.limit <= 100;
+      allow create, update: if isValidMsgId(senderId) && isAdmin() && isValidChatBan(incoming(), senderId);
+      allow delete: if isValidMsgId(senderId) && isAdmin();
+    }
+
+    // Admin & moderator RBAC roles (PII protected: owner or admin only)
+    match /admins/{uid} {
+      allow get: if isValidId(uid) && (isOwner(uid) || isAdmin());
+      allow list: if isAdmin() && request.query.limit <= 50;
+      allow create: if isValidId(uid)
+        && isValidAdminRole(incoming(), uid)
+        && (
+          (isBootstrappedSuperAdmin() && isOwner(uid) && incoming().role == 'super_admin')
+          || (isAdmin() && incoming().role in ['admin', 'moderator'])
+          || (
+            isOwner(uid)
+            && isVerifiedUser()
+            && exists(/databases/$(database)/documents/admin_invites/$(request.auth.token.email.lower()))
+            && incoming().email.lower() == request.auth.token.email.lower()
+            && incoming().role == get(/databases/$(database)/documents/admin_invites/$(request.auth.token.email.lower())).data.role
+          )
+        );
+      allow update: if isValidId(uid)
+        && isValidAdminRole(incoming(), uid)
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && (isBootstrappedSuperAdmin() || (isAdmin() && existing().role != 'super_admin' && incoming().role in ['admin', 'moderator']));
+      allow delete: if isValidId(uid)
+        && (isBootstrappedSuperAdmin() || (isAdmin() && existing().role != 'super_admin' && uid != request.auth.uid));
+    }
+
+    // Email invites for adding new admins/moderators safely
+    match /admin_invites/{emailKey} {
+      allow get: if isValidEmailKey(emailKey)
+        && (isAdmin() || (isVerifiedUser() && request.auth.token.email.lower() == emailKey));
+      allow list: if isAdmin() && request.query.limit <= 50;
+      allow create, update: if isValidEmailKey(emailKey) && isAdmin() && isValidAdminInvite(incoming(), emailKey);
+      allow delete: if isValidEmailKey(emailKey)
+        && (isAdmin() || (isVerifiedUser() && request.auth.token.email.lower() == emailKey));
+    }
+
+    // Immutable admin moderation audit log
+    match /moderation_logs/{logId} {
+      allow get: if isValidMsgId(logId) && isAdmin();
+      allow list: if isAdmin() && request.query.limit <= 50;
+      allow create: if isValidMsgId(logId) && isAdmin() && isValidModerationLog(incoming(), logId);
       allow update, delete: if false;
     }
 
